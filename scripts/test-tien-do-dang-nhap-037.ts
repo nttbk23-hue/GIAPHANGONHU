@@ -33,7 +33,7 @@ check('2 email trùng: thử 1 lần', loginAttemptsFor(undefined, { admin: 'a@x
 check('báo đúng tên biến thiếu',
   missingLoginEmailVars(undefined, { admin: '', member: '' }).join() === 'VITE_MEMBER_EMAIL,VITE_ADMIN_EMAIL');
 
-const auth = readFileSync('src/components/AuthAndBackupModal.tsx', 'utf8');
+const auth = readFileSync('src/components/modals/AuthAndBackupModal.tsx', 'utf8');
 const login = auth.slice(auth.indexOf('export const LoginModal'), auth.indexOf('interface AdminBackupModalProps'));
 check('màn đăng nhập có nút ĐĂNG NHẬP', login.includes("'ĐĂNG NHẬP'") && login.includes('data-nut-dang-nhap'));
 check('không còn nút "Đăng nhập Admin"', !login.includes('Đăng nhập Admin'));
@@ -47,7 +47,7 @@ const fn = store.slice(store.indexOf('const loginWithPassword'), store.indexOf('
 check('store thử lần lượt theo loginAttemptsFor', fn.includes('loginAttemptsFor(asAdmin)') && fn.includes('for (const attempt of attempts)'));
 check('lần thử sai thì thử tiếp, không đăng xuất', /if \(error \|\| !data\.user\) continue;/.test(fn));
 
-const list = readFileSync('src/components/ConfirmationListModal.tsx', 'utf8');
+const list = readFileSync('src/components/modals/ConfirmationListModal.tsx', 'utf8');
 const nut = list.indexOf('data-nut-tien-do-trong-xac-nhan');
 const loc = list.indexOf("setFilter('da')");
 check('hộp Xác nhận có nút Tiến độ', nut > 0 && list.includes('Tiến độ xác nhận'));
@@ -66,7 +66,7 @@ check('bảng Tiến độ mở được cho Admin và Thành viên, không cho 
 check('bảng Tiến độ nhận isAdmin chỉ khi là Admin', progJsx.includes("isAdmin={store.role === 'admin'}"));
 
 // Bảng Tiến độ: phần chỉ Admin nằm trong {isAdmin && …}
-const prog = readFileSync('src/components/ConfirmationProgressModal.tsx', 'utf8');
+const prog = readFileSync('src/components/modals/ConfirmationProgressModal.tsx', 'utf8');
 const guarded = (needle: string) => {
   const i = prog.indexOf(needle);
   if (i < 0) return false;

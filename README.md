@@ -228,7 +228,8 @@ Xuất ảnh in khổ 120×240 ra JPEG 9600×4800px chất lượng cao (khoản
 
 PolyForm Noncommercial License 1.0.0 — xem file `LICENSE`. Miễn phí cho
 mục đích phi thương mại (dòng họ, gia đình, cộng đồng); không dùng để
-kinh doanh, bán lại hay thu phí dịch vụ trên bản này.
+kinh doanh, bán lại hay thu phí dịch vụ trên bản này. Đây là bản chia sẻ
+miễn phí, không phải giấy phép nguồn mở chuẩn OSI.
 
 Bản quyền © 2026 NGUYỄN VĂN HÁN - GIA TỘC HỌ NGUYỄN - Ô CÁCH
 

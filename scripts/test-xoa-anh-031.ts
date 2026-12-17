@@ -45,9 +45,9 @@ check('thông báo nói rõ chờ Admin', CHO_XOA_THONG_BAO.includes('chờ Admi
 check('duyệt xong ô trống: thêm được', graveSlotProblem([hai[1]], 'mo') === '');
 
 // 4. Giao diện có nút xóa ở góc + dải chờ duyệt.
-const moPhan = readFileSync('src/components/MoPhanSection.tsx', 'utf8');
-const media = readFileSync('src/components/MemberMediaSections.tsx', 'utf8');
-const queue = readFileSync('src/components/ApprovalQueueModal.tsx', 'utf8');
+const moPhan = readFileSync('src/components/media/GraveSection.tsx', 'utf8');
+const media = readFileSync('src/components/media/MemberMediaSections.tsx', 'utf8');
+const queue = readFileSync('src/components/admin/ApprovalQueueModal.tsx', 'utf8');
 const store = readFileSync('src/hooks/useGenealogyStore.ts', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
 check('Mộ phần có nút xóa', moPhan.includes('data-nut-xoa-anh="true"'));
