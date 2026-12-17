@@ -63,7 +63,7 @@ check('store có xoaAnh, duyetXoaAnh, giuAnh', ['xoaAnh', 'duyetXoaAnh', 'giuAnh
 check('badge Duyệt đếm cả ảnh chờ xóa', app.includes('anhChoXoa(store.media).length'));
 
 // 5. SQL 031 riêng, chạy nhiều lần được, thông báo khớp với app.
-const sql = readFileSync('supabase/031-xoa-anh.sql', 'utf8');
+const sql = readFileSync('supabase/migrations/0002_xoa_anh.sql', 'utf8');
 const schema = readFileSync('supabase/schema.sql', 'utf8');
 check('SQL thêm 2 cột (if not exists)', sql.includes('add column if not exists xoa_de_xuat_boi') && sql.includes('add column if not exists xoa_de_xuat_luc'));
 check('SQL có 2 hàm mới', sql.includes('function public.de_xuat_xoa_anh') && sql.includes('function public.thay_anh_mo'));

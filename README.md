@@ -176,13 +176,20 @@ theo bản Supabase, chỉ cần thấy đủ 2 email và vai trò `admin`/`memb
 Đã cài bản trước thì không cần cài lại và không mất dữ liệu/xác nhận:
 1. Sao lưu dữ liệu hiện tại trước khi cập nhật.
 2. Lấy code mới (Fork tự cập nhật hoặc tải ZIP đè).
-3. Trong SQL Editor chạy lần lượt `supabase/013-nhap-lieu.sql`,
-   `supabase/031-xoa-anh.sql`, rồi `supabase/2026-12-16-hien-thi-in.sql`
-   (chạy lại nhiều lần không sao). File cuối thêm cột hiển thị phả đồ/file
-   in, mặc định mọi người đều hiển thị.
+3. Trong SQL Editor chạy các migration còn thiếu theo đúng thứ tự số:
+   `supabase/migrations/0001_nhap_lieu.sql` →
+   `supabase/migrations/0002_xoa_anh.sql` →
+   `supabase/migrations/0003_hien_thi_pha_do_file_in.sql`.
+   Cả ba file đều chạy lại nhiều lần không lỗi, không xóa dữ liệu; đã chạy
+   file nào rồi chạy lại vẫn an toàn. Không chắc mình đang ở bản nào thì cứ
+   chạy đủ cả ba theo thứ tự trên.
 4. Đặt thêm biến server ở bước 6 nếu chưa có, rồi deploy lại và kiểm tra
    số người, số đã xác nhận còn nguyên.
-Cài mới từ đầu chỉ cần `supabase/schema.sql` (đã gộp đủ, gồm cột hiển thị).
+
+**Cài mới từ đầu:** chỉ chạy `supabase/schema.sql` (đã gộp đủ 0001–0003),
+không chạy thêm migration. **Bản cũ nâng cấp:** không chạy lại `schema.sql`,
+chỉ chạy migration còn thiếu như bước 3. Từ nay migration mới đánh số liên
+tục `0004_...`, `0005_...` và ghi vào `CHANGELOG.md`.
 
 Bản mới bỏ nút Copy link chi trong bảng Tiến độ (nút copy link trong hồ sơ từng người vẫn còn). Trong Tiến độ xác nhận, chọn Tất cả/Đã/Chưa
 rồi bấm Hiển thị danh sách của từng chi; danh sách hiện họ tên, năm sinh,

@@ -137,10 +137,10 @@ const backOld = parseCSVToMembers(old23);
 check('CSV cũ 23 cột vẫn đọc được', [backOld.members.length, backOld.members[0]?.biet_danh], [10, '']);
 
 // 9. SQL có đủ phần mới.
-const sql013 = readFileSync('supabase/013-nhap-lieu.sql', 'utf8');
+const sql013 = readFileSync('supabase/migrations/0001_nhap_lieu.sql', 'utf8');
 const schema = readFileSync('supabase/schema.sql', 'utf8');
 for (const needle of ['add column if not exists biet_danh', 'add_grave_photo', 'member_media_kind_check', "'mo'"]) {
-  check(`013-nhap-lieu.sql có ${needle}`, sql013.includes(needle), true);
+  check(`0001_nhap_lieu.sql có ${needle}`, sql013.includes(needle), true);
   check(`schema.sql có ${needle}`, schema.includes(needle), true);
 }
 

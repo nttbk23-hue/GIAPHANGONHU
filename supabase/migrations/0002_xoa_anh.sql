@@ -1,3 +1,4 @@
+-- Migration 0002: đề xuất xóa ảnh. Chạy sau 0001, chạy lại nhiều lần không lỗi.
 -- =====================================================================
 -- Lệnh 031 (15/12/2026): nút xóa ảnh mộ / ảnh bia mộ / ảnh đại diện.
 -- Quy tắc anh Hán: thêm ảnh, thay ảnh không cần Admin duyệt; Thành viên

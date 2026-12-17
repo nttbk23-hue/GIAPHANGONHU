@@ -1,36 +1,10 @@
--- =====================================================================
--- Lệnh 013 bản 2 (15/12/2026): cải tiến nhập liệu + mộ phần.
--- Chạy được nhiều lần. Chạy TRƯỚC khi deploy app 013.
--- 1. members: thêm biet_danh, noi_an_tang, link_ban_do.
--- 2. member_media: thêm loại 'mo' (ảnh vị trí mộ, tối đa 3 ảnh/người).
--- 3. Trigger nhật ký: ghi thêm 3 cột mới.
--- 4. save_members: ghi 3 cột mới; app cũ không gửi thì giữ nguyên.
--- 5. RPC add_grave_photo: Thành viên/Admin thêm ảnh mộ, bắt buộc tên
---    người tải, tối đa 3 ảnh, ghi lịch sử. Gỡ ảnh: chỉ Admin.
--- 6. Storage: Thành viên được tải file mới vào thư mục mo/.
--- Không đổi/xóa dữ liệu cũ. Không đụng bảng pending_requests.
--- =====================================================================
+-- Migration 0003: hiển thị phả đồ/file in. Chạy sau 0002, chạy lại nhiều lần không lỗi.
+-- Hiển thị trong file in (anh Hán 16/12/2026)
+-- Mặc định true: người cũ/mới đều in. Bỏ tích chỉ ẩn khỏi file in, online vẫn hiện.
+alter table public.members add column if not exists hien_thi_in boolean not null default true;
+update public.members set hien_thi_in = true where hien_thi_in is null;
 
--- 1. Cột mới
-alter table public.members add column if not exists biet_danh text not null default '';
-alter table public.members add column if not exists noi_an_tang text not null default '';
-alter table public.members add column if not exists link_ban_do text not null default '';
-
--- 2. Loại media 'mo'
-do $$
-declare r record;
-begin
-  for r in select conname from pg_constraint
-           where conrelid = 'public.member_media'::regclass and contype = 'c'
-             and pg_get_constraintdef(oid) ilike '%kind%'
-  loop
-    execute format('alter table public.member_media drop constraint %I', r.conname);
-  end loop;
-end $$;
-alter table public.member_media
-  add constraint member_media_kind_check check (kind in ('avatar', 'photo', 'audio', 'mo'));
-
--- 3. Trigger nhật ký (tạo lại nguyên trạng + 3 cột mới)
+-- Nhật ký + RPC lưu members bản mới nhất (ghi được hien_thi_in).
 create or replace function public.log_member_change()
 returns trigger
 language plpgsql
@@ -176,6 +150,13 @@ begin
     insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
     values (new.id, 'id_me', old.id_me, new.id_me, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
   end if;
+  if old.hien_thi_in is distinct from new.hien_thi_in then
+    insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
+    values (new.id, 'hien_thi_in',
+      case when old.hien_thi_in then '1' else '0' end,
+      case when new.hien_thi_in then '1' else '0' end,
+      ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
+  end if;
 
   -- Lệnh 013: biệt danh, nơi an táng, link bản đồ mộ.
   if old.biet_danh is distinct from new.biet_danh then
@@ -221,12 +202,12 @@ begin
 end;
 $$;
 
+
 drop trigger if exists members_log_change on public.members;
 create trigger members_log_change
   after insert or update or delete on public.members
   for each row execute function public.log_member_change();
 
--- 4. RPC save_members (tạo lại nguyên trạng + 3 cột mới)
 create or replace function public.save_members(rows jsonb)
 returns jsonb
 language plpgsql
@@ -407,7 +388,7 @@ begin
         id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu,
         trang_thai, nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong,
         nghe_nghiep, noi_cong_tac, hoc_vi, hoc_ham, giai_thuong,
-        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me,
+        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me, hien_thi_in,
         biet_danh, noi_an_tang, link_ban_do,
         xac_nhan, xac_nhan_boi, xac_nhan_luc,
         last_changed_by, last_change_source, last_change_note,
@@ -437,6 +418,7 @@ begin
         coalesce(r ->> 'ghi_chu', ''),
         coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         coalesce(r ->> 'id_me', ''),
+        case when r ? 'hien_thi_in' then coalesce(lower(r ->> 'hien_thi_in') not in ('false', 'f', '0', 'no'), true) else true end,
         left(coalesce(r ->> 'biet_danh', ''), 200),
         left(coalesce(r ->> 'noi_an_tang', ''), 500),
         case when coalesce(r ->> 'link_ban_do', '') ~* '^https://[^[:space:]]+$'
@@ -488,6 +470,7 @@ begin
         ghi_chu = coalesce(r ->> 'ghi_chu', ''),
         chua_xac_minh = coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         id_me = coalesce(r ->> 'id_me', ''),
+        hien_thi_in = case when r ? 'hien_thi_in' then coalesce(lower(r ->> 'hien_thi_in') not in ('false', 'f', '0', 'no'), true) else hien_thi_in end,
         -- Lệnh 013: app cũ (chưa biết 3 cột mới) không gửi thì giữ nguyên.
         biet_danh = case when r ? 'biet_danh' then left(coalesce(r ->> 'biet_danh', ''), 200) else biet_danh end,
         noi_an_tang = case when r ? 'noi_an_tang' then left(coalesce(r ->> 'noi_an_tang', ''), 500) else noi_an_tang end,
@@ -540,50 +523,7 @@ revoke all on function public.save_members(jsonb) from public;
 revoke execute on function public.save_members(jsonb) from anon;
 grant execute on function public.save_members(jsonb) to authenticated;
 
--- 5. Thêm ảnh vị trí mộ (Thành viên/Admin)
-create or replace function public.add_grave_photo(p_member_id text, p_url text, p_caption text, p_ten_nguoi_tai text)
-returns uuid language plpgsql security definer set search_path = public as $$
-declare v_count integer; v_id uuid;
-begin
-  if public.current_role_name() not in ('admin','member') then
-    raise exception 'Chua dang nhap';
-  end if;
-  if coalesce(trim(p_ten_nguoi_tai),'') = '' then
-    raise exception 'Phai dien ten nguoi tai anh';
-  end if;
-  if coalesce(trim(p_url),'') = '' or p_url not like 'mo/%' then
-    raise exception 'Duong dan anh mo khong hop le';
-  end if;
-  if not exists (select 1 from public.members where id = p_member_id) then
-    raise exception 'Khong co nguoi nay';
-  end if;
-  -- Khóa theo người để 2 máy tải cùng lúc không vượt 3 ảnh.
-  perform pg_advisory_xact_lock(hashtext('add_grave_photo:' || p_member_id));
-  select count(*) into v_count from public.member_media
-   where member_media.member_id = p_member_id and kind = 'mo';
-  if v_count >= 3 then
-    raise exception 'Toi da 3 anh mo moi nguoi';
-  end if;
-  insert into public.member_media(member_id, kind, url, caption)
-  values (p_member_id, 'mo', p_url, left(coalesce(p_caption,''), 200))
-  returning id into v_id;
-  insert into public.member_changes(member_id, field, old_value, new_value, changed_by, source)
-  values (p_member_id, 'anh_mo', null, p_url,
-          left(trim(p_ten_nguoi_tai), 80), 'mo-' || public.current_role_name());
-  return v_id;
-end $$;
-revoke execute on function public.add_grave_photo(text,text,text,text) from anon, public;
-grant execute on function public.add_grave_photo(text,text,text,text) to authenticated;
-
--- 6. Storage: Thành viên tải file mới vào mo/ (không sửa, không xóa).
-drop policy if exists "gia-pha-media member mo insert" on storage.objects;
-create policy "gia-pha-media member mo insert" on storage.objects
-  for insert to authenticated
-  with check (bucket_id = 'gia-pha-media'
-              and public.current_role_name() in ('admin','member')
-              and (storage.foldername(name))[1] = 'mo');
-
--- Kiểm tra nhanh sau khi chạy (phải ra 3 dòng):
--- select column_name from information_schema.columns
---  where table_schema = 'public' and table_name = 'members'
---    and column_name in ('biet_danh','noi_an_tang','link_ban_do');
+select count(*) as tong_nguoi,
+       count(*) filter (where hien_thi_in) as hien_thi_in,
+       count(*) filter (where not hien_thi_in) as khong_in
+from public.members;
