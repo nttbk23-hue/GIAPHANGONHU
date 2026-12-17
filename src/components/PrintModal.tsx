@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Printer, Download, Search, BookOpen, Image as ImageIcon } from 'lucide-react';
+import { X, Printer, Download, Search, BookOpen, Image as ImageIcon, EyeOff, ChevronDown } from 'lucide-react';
 import type { AppSettings, Member } from '../types/genealogy';
 import { checkStatsConsistency, computeDataStats } from '../utils/dataRules.mjs';
 import { supabase } from '../lib/supabase';
@@ -21,6 +21,7 @@ import {
   type PrintScope,
   type PrintScopeKind,
 } from '../utils/printExport';
+import { hiddenPrintRows } from '../utils/printVisibility';
 
 interface Props {
   open: boolean;
@@ -34,6 +35,7 @@ interface Props {
   editorName?: string;
   onEditorNameChange?: (name: string) => void;
   onLogFinalExport?: (reasons: FinalExportReason[], fileName: string) => Promise<void>;
+  onOpenMember?: (member: Member) => void;
 }
 
 interface PrintEdition {
@@ -77,7 +79,7 @@ function formatMb(bytes: number): string {
   return `${(bytes / 1048576).toFixed(1).replace('.', ',')}MB`;
 }
 
-export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdmin, editorName = '', onEditorNameChange, onLogFinalExport }: Props) {
+export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdmin, editorName = '', onEditorNameChange, onLogFinalExport, onOpenMember }: Props) {
   const [scopeKind] = useState<PrintScopeKind>('poster');
   const [printChoice, setPrintChoice] = useState<PrintChoice>('hard');
   const [branchRootId, setBranchRootId] = useState<string>('');
@@ -98,6 +100,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
   const [editionsNote, setEditionsNote] = useState('');
   const [tabooQuery, setTabooQuery] = useState('');
   const [tabooSearched, setTabooSearched] = useState('');
+  const [hiddenListOpen, setHiddenListOpen] = useState(false);
   const previewRef = useRef<HTMLCanvasElement>(null);
   const renderToken = useRef(0);
 
@@ -309,6 +312,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
     }
   };
 
+  const hiddenRows = useMemo(() => hiddenPrintRows(members), [members]);
   const tabooResults = useMemo(
     () => (tabooSearched ? findNameMatches(members, tabooSearched) : []),
     [tabooSearched, members],
@@ -421,6 +425,55 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
 
 
 
+
+          {/* Danh sách ẩn trong file in (anh Hán 21:58 16/12/2026) */}
+          <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3">
+            <button
+              type="button"
+              onClick={() => setHiddenListOpen((v) => !v)}
+              aria-expanded={hiddenListOpen}
+              className="flex min-h-11 w-full items-center justify-between gap-3 text-left cursor-pointer"
+            >
+              <span className="flex items-center gap-2 font-bold text-stone-800">
+                <EyeOff className="w-4 h-4 text-red-800" />
+                Danh sách ẩn trên phả đồ và file in ({hiddenRows.length} người)
+              </span>
+              <ChevronDown className={`w-5 h-5 shrink-0 text-stone-600 transition ${hiddenListOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {hiddenListOpen && (
+              <div className="mt-2">
+                <p className="text-sm text-stone-600 mb-2">
+                  Nhóm vợ/con gái đã lấy chồng nơi khác hoặc bỏ nhà, bỏ chồng đi; không hiện
+                  trên phả đồ online và file in, chỉ còn trong chi tiết quan hệ của chồng,
+                  con, cháu. Bấm tên để mở hồ sơ và tích lại nếu cần.
+                </p>
+                {hiddenRows.length === 0 ? (
+                  <div className="text-sm text-stone-500">Chưa có ai ẩn trên phả đồ và file in.</div>
+                ) : (
+                  <ul className="space-y-2">
+                    {hiddenRows.map(({ member, relation, birthYear, deathYear, deathAnniversary }) => (
+                      <li key={member.id} className="rounded-xl bg-white border border-amber-100 px-3 py-2">
+                        <button
+                          type="button"
+                          onClick={() => onOpenMember?.(member)}
+                          className="min-h-11 w-full text-left cursor-pointer"
+                        >
+                          <span className="block font-bold text-red-900 break-words">{member.ho_ten}</span>
+                          <span className="block text-sm text-stone-600">
+                            Đời {member.doi}{relation ? ` • ${relation}` : ''}
+                          </span>
+                          <span className="block text-sm text-stone-600">
+                            Năm sinh: {birthYear || '—'} • Năm mất: {deathYear || '—'} • Ngày giỗ: {deathAnniversary ? `${deathAnniversary} ÂL` : '—'}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
+
           {isAdmin && onEditorNameChange && (
             <FinalExportSection
               members={members}
@@ -434,7 +487,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
           {/* B2 — Lịch sử ấn bản */}
           <section>
             <h3 className="font-bold text-stone-800 mb-2 flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-red-800" /> 2. Lịch sử ấn bản (chu kỳ 5–10 năm)
+              <BookOpen className="w-4 h-4 text-red-800" /> 3. Lịch sử ấn bản (chu kỳ 5–10 năm)
             </h3>
             <p className="text-sm text-stone-600 mb-2">
               Mỗi lần tải ảnh sẽ lưu 1 ấn bản (ngày in + phạm vi + số người) để lần in sau
@@ -472,7 +525,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
           {/* B3 — Tra cứu phạm húy */}
           <section>
             <h3 className="font-bold text-stone-800 mb-2 flex items-center gap-2">
-              <Search className="w-4 h-4 text-red-800" /> 3. Tra cứu phạm húy (đặt tên cho con)
+              <Search className="w-4 h-4 text-red-800" /> 4. Tra cứu phạm húy (đặt tên cho con)
             </h3>
             <p className="text-sm text-stone-600 mb-2">
               Nhập tên định đặt cho con — app kiểm tra tên gọi có trùng với bề trên nào

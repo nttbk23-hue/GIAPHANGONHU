@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy, ShieldCheck, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, ChevronUp, List, ShieldCheck, X } from 'lucide-react';
 import type { Member, MemberConfirmation, PendingRequest } from '../types/genealogy';
 import { XAC_NHAN_LABELS } from '../types/genealogy';
 import {
@@ -10,6 +10,7 @@ import {
   progressByGeneration,
 } from '../utils/confirmation';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
+import { chiNam } from '../utils/genealogyRules';
 import { XAC_NHAN_NOT_ACTIVATED_MSG } from '../hooks/useGenealogyStore';
 
 interface Props {
@@ -21,20 +22,25 @@ interface Props {
   editorName: string;
   onEditorNameChange: (name: string) => void;
   onApproveConfirmation: (member: Member, adminName: string) => Promise<boolean>;
+  onConfirmMember: (member: Member, byName: string) => Promise<unknown>;
   onOpenMember: (member: Member) => void;
   onClose: () => void;
   /**
    * Lệnh 037 + anh Hán 16/12: Thành viên cũng mở được bảng này, xem tiến độ
-   * và Copy link chi. false (mặc định) = ẩn ô "Bạn là ai", danh sách chờ
+   * và xem danh sách từng chi. false (mặc định) = ẩn danh sách chờ
    * duyệt/tranh chấp và nút Duyệt. Chỉ App truyền true khi role là admin.
+   * Ô "Bạn là ai" ở đầu bảng hiện cho cả hai vai để bấm XÁC NHẬN một chạm.
    */
   isAdmin?: boolean;
 }
 
 /**
  * Bảng "Tiến độ xác nhận" (mục 4). Admin: đủ chức năng. Thành viên: xem
- * số liệu Tổng, theo chi, theo đời và Copy link chi; danh sách chờ
+ * số liệu Tổng, theo chi (bấm Hiển thị danh sách, lọc Tất cả/Đã/Chưa),
+ * theo đời; danh sách chờ
  * duyệt/tranh chấp cùng nút Duyệt vẫn chỉ dành cho Admin.
+ * Anh Hán 21:23 16/12: tên người xác nhận ghi một lần ở ô "Bạn là ai" đầu
+ * bảng, bấm nút cam XÁC NHẬN là chuyển xanh luôn, không gõ tên từng hàng.
  */
 export function ConfirmationProgressModal({
   open,
@@ -45,13 +51,22 @@ export function ConfirmationProgressModal({
   editorName,
   onEditorNameChange,
   onApproveConfirmation,
+  onConfirmMember,
   onOpenMember,
   onClose,
   isAdmin = false,
 }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [loc, setLoc] = useState<'tat_ca' | 'da' | 'chua'>('tat_ca');
+  const [chiMo, setChiMo] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const [confirmName, setConfirmName] = useState(() => {
+    try { return localStorage.getItem('gia_pha_xac_nhan_name_v1') ?? ''; } catch { return ''; }
+  });
+  const [confirmBusyId, setConfirmBusyId] = useState<string | null>(null);
+  const [confirmError, setConfirmError] = useState('');
+  const [justConfirmedIds, setJustConfirmedIds] = useState<Set<string>>(new Set());
 
   const counts = useMemo(() => confirmationCounts(members), [members]);
   const progress = useMemo(() => branchProgress(members), [members]);
@@ -69,18 +84,10 @@ export function ConfirmationProgressModal({
     [members, disputes],
   );
 
+  const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+
   if (!open) return null;
 
-  const copyBranchLink = async (head: Member) => {
-    const url = `${window.location.origin}/xac-nhan/${encodeURIComponent(head.id)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedId(head.id);
-      window.setTimeout(() => setCopiedId(null), 2000);
-    } catch {
-      window.prompt('Copy link xác nhận theo chi:', url);
-    }
-  };
 
   const approve = async (member: Member) => {
     if (!isAdmin) return;
@@ -98,6 +105,95 @@ export function ConfirmationProgressModal({
       setBusyId(null);
     }
   };
+
+  const danhSachChi = (memberIds: Set<string>) =>
+    [...memberIds]
+      .map((id) => byId.get(id))
+      .filter((m): m is Member => Boolean(m))
+      .filter((m) =>
+        loc === 'tat_ca'
+          ? true
+          : loc === 'da'
+            ? m.xac_nhan === 'da_xac_nhan'
+            : m.xac_nhan !== 'da_xac_nhan' || justConfirmedIds.has(m.id),
+      )
+      .sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu || a.ho_ten.localeCompare(b.ho_ten, 'vi'));
+
+  const confirmFromList = async (member: Member) => {
+    // Một chạm: dùng đúng tên đã ghi ở ô "Bạn là ai" phía trên.
+    const name = isAdmin ? editorName.trim() : confirmName.trim();
+    setConfirmError('');
+    if (!name) {
+      setConfirmError('Cần điền "Bạn là ai" (họ tên người xác nhận) ở ô phía trên trước, rồi bấm XÁC NHẬN.');
+      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      nameInputRef.current?.focus();
+      return;
+    }
+    setConfirmBusyId(member.id);
+    try {
+      const ok = await onConfirmMember(member, name);
+      if (ok === false) throw new Error('Không lưu được lượt xác nhận.');
+      try { localStorage.setItem('gia_pha_xac_nhan_name_v1', name); } catch { /* ignore */ }
+      setJustConfirmedIds((prev) => new Set(prev).add(member.id));
+    } catch (err: any) {
+      setConfirmError(err?.message || 'Không lưu được lượt xác nhận.');
+    } finally {
+      setConfirmBusyId(null);
+    }
+  };
+
+  const danhSach = (memberIds: Set<string>) => {
+    const list = danhSachChi(memberIds);
+    if (list.length === 0)
+      return <p className="px-3 py-2 text-xs text-stone-500">Không có người nào ở lựa chọn này.</p>;
+    return (
+      <ul className="divide-y divide-stone-100 border-t border-stone-100">
+        {list.map((m) => {
+          const isConfirmed = m.xac_nhan === 'da_xac_nhan';
+          return (
+            <li key={m.id} className="px-3 py-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <button type="button" onClick={() => onOpenMember(m)} className="min-w-0 flex-1 text-left cursor-pointer">
+                  <span className="block break-words text-sm font-bold text-stone-900">{m.ho_ten}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-stone-600">
+                    Đời {m.doi} • Năm sinh: {chiNam(m.nam_sinh) || '—'} • Năm mất: {chiNam(m.ngay_mat) || '—'} • Ngày giỗ: {m.ngay_gio_am ? `${m.ngay_gio_am} ÂL` : '—'}
+                  </span>
+                </button>
+                {isConfirmed ? (
+                  <span data-da-xac-nhan-xanh className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white">
+                    <Check className="h-4 w-4" /> Đã xác nhận
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    data-xac-nhan-cam
+                    disabled={!available || confirmBusyId === m.id}
+                    onClick={() => { void confirmFromList(m); }}
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-orange-500 px-3 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-orange-600 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Check className="h-4 w-4" /> {confirmBusyId === m.id ? 'Đang lưu…' : 'XÁC NHẬN'}
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  };
+
+  const nutDanhSach = (key: string) => (
+    <button
+      type="button"
+      data-hien-thi-danh-sach-chi
+      aria-expanded={chiMo === key}
+      onClick={() => setChiMo(chiMo === key ? null : key)}
+      className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+    >
+      <List className="h-4 w-4" /> {chiMo === key ? 'Ẩn danh sách' : 'Hiển thị danh sách'}
+      {chiMo === key ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+    </button>
+  );
 
   const memberRow = (m: Member, action?: React.ReactNode) => (
     <div
@@ -143,7 +239,7 @@ export function ConfirmationProgressModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-5 text-sm">
+        <div className="p-3 sm:p-5 space-y-5 text-sm">
           {!available && (
             <div className="rounded-xl border border-amber-400 bg-amber-50 p-3.5 text-amber-950">
               <strong>Chưa kích hoạt.</strong> {XAC_NHAN_NOT_ACTIVATED_MSG} Bảng dưới đây vẫn tính
@@ -164,74 +260,79 @@ export function ConfirmationProgressModal({
               </p>
             ) : (
               <p data-tien-do-thanh-vien className="text-xs text-stone-600 leading-relaxed">
-                {progress.note} Bạn có thể copy link từng chi để gửi họ hàng xác nhận. Admin là người duyệt "Đã xác nhận".
+                {progress.note} Bấm "Hiển thị danh sách" ở từng chi để xem người trong chi theo lựa chọn Tất cả / Đã xác nhận / Chưa xác nhận. Điền họ tên ở ô "Bạn là ai" phía trên một lần, thông tin đúng thì bấm nút cam "XÁC NHẬN", người đó chuyển "Đã xác nhận" màu xanh lá ngay.
               </p>
             )}
-            {isAdmin && (
             <label className="block text-xs">
-              <span className="font-bold text-stone-700">Bạn là ai? (tên Admin duyệt xác nhận)</span>
+              <span className="font-bold text-stone-700">{isAdmin ? 'Bạn là ai? (tên Admin duyệt xác nhận)' : 'Bạn là ai? (họ tên người xác nhận)'}</span>
               <input
-                value={editorName}
-                onChange={(e) => onEditorNameChange(e.target.value)}
-                placeholder="Họ tên Admin (lưu lại cho lần sau, ghi vào nhật ký)"
+                ref={nameInputRef}
+                data-ten-nguoi-xac-nhan
+                value={isAdmin ? editorName : confirmName}
+                onChange={(e) => {
+                  if (isAdmin) onEditorNameChange(e.target.value);
+                  else setConfirmName(e.target.value);
+                  setConfirmError('');
+                }}
+                placeholder={isAdmin ? 'Họ tên Admin (lưu lại cho lần sau, ghi vào nhật ký)' : 'Họ tên bạn (điền một lần, máy tự nhớ)'}
                 className="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-sm"
               />
             </label>
-            )}
+            {confirmError && <div className="text-rose-700 font-semibold text-xs">{confirmError}</div>}
             {isAdmin && errorMsg && <div className="text-rose-700 font-semibold text-xs">{errorMsg}</div>}
           </div>
 
           <section>
-            <h3 className="font-bold text-stone-900 mb-2">
-              Theo chi (đầu chi đời {progress.headDoi}) — copy link gửi họ hàng xác nhận
-            </h3>
-            <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-stone-500 border-b border-stone-200">
-                    <th className="py-2 px-3 font-semibold">Chi</th>
-                    <th className="py-2 px-3 font-semibold">Đã xác nhận / Tổng</th>
-                    <th className="py-2 px-3 font-semibold">Chờ duyệt</th>
-                    <th className="py-2 px-3 font-semibold">Tranh chấp</th>
-                    <th className="py-2 px-3 font-semibold">Link xác nhận</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {progress.ancestors.total > 0 && (
-                    <tr className="border-b border-stone-100 bg-stone-50">
-                      <td className="py-2 px-3 font-semibold">Đời trên đầu chi (Cụ Tổ…)</td>
-                      <td className="py-2 px-3">{progress.ancestors.confirmed}/{progress.ancestors.total}</td>
-                      <td className="py-2 px-3">—</td>
-                      <td className="py-2 px-3">—</td>
-                      <td className="py-2 px-3 text-stone-500 text-xs">Xác nhận qua chi con cháu hoặc thẻ chi tiết</td>
-                    </tr>
-                  )}
-                  {progress.branches.map((b) => (
-                    <tr key={b.head.id} className="border-b border-stone-100 last:border-b-0">
-                      <td className="py-2 px-3">
-                        <button type="button" onClick={() => onOpenMember(b.head)} className="font-bold text-red-900 hover:underline cursor-pointer text-left">
-                          {b.head.ho_ten}
-                        </button>
-                        <span className="block text-xs text-stone-500">Đời {b.head.doi}</span>
-                      </td>
-                      <td className="py-2 px-3 font-semibold">{b.confirmed}/{b.total}</td>
-                      <td className="py-2 px-3">{b.waiting}</td>
-                      <td className="py-2 px-3">{b.disputed}</td>
-                      <td className="py-2 px-3">
-                        <button
-                          type="button"
-                          onClick={() => void copyBranchLink(b.head)}
-                          data-copy-link-chi
-                          className="px-2.5 py-1.5 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-900 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                          {copiedId === b.head.id ? 'Đã copy!' : 'Copy link chi'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <h3 className="font-bold text-stone-900 mb-2">Theo chi (đầu chi đời {progress.headDoi})</h3>
+            <div className="mb-2 grid grid-cols-3 gap-1 rounded-xl border border-stone-200 bg-white p-1" role="group" aria-label="Lọc danh sách theo xác nhận">
+              {([
+                ['tat_ca', 'Tất cả'],
+                ['da', 'Đã xác nhận'],
+                ['chua', 'Chưa xác nhận'],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  data-loc-tien-do={value}
+                  aria-pressed={loc === value}
+                  onClick={() => setLoc(value)}
+                  className={`min-h-11 rounded-lg px-1 py-2 text-xs font-bold cursor-pointer ${loc === value ? 'bg-red-900 text-white' : 'text-stone-700 hover:bg-stone-100'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-2">
+              {progress.ancestors.total > 0 && (
+                <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <div className="font-bold text-stone-900">Đời trên đầu chi (Cụ Tổ…)</div>
+                      <div className="text-xs text-stone-600">Đã xác nhận {progress.ancestors.confirmed}/{progress.ancestors.total}</div>
+                    </div>
+                    {nutDanhSach('ancestors')}
+                  </div>
+                  {chiMo === 'ancestors' && danhSach(progress.ancestors.memberIds)}
+                </div>
+              )}
+              {progress.branches.map((b) => (
+                <div key={b.head.id} className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <button type="button" onClick={() => onOpenMember(b.head)} className="text-left font-bold text-red-900 hover:underline cursor-pointer">
+                        {b.head.ho_ten}
+                      </button>
+                      <div className="text-xs text-stone-600">
+                        Đời {b.head.doi} • Đã xác nhận {b.confirmed}/{b.total}
+                        {b.waiting > 0 && ` • Chờ duyệt ${b.waiting}`}
+                        {b.disputed > 0 && ` • Tranh chấp ${b.disputed}`}
+                      </div>
+                    </div>
+                    {nutDanhSach(b.head.id)}
+                  </div>
+                  {chiMo === b.head.id && danhSach(b.memberIds)}
+                </div>
+              ))}
             </div>
           </section>
 

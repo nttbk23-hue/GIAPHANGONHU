@@ -20,6 +20,7 @@ import {
   REQUEST_TYPE_LABELS,
 } from '../types/genealogy';
 import { disputesForMember } from '../utils/confirmation';
+import { decodeWifeOrder, WIFE_ORDER_CHANGE_FIELD, WIFE_ORDER_REQUEST_TYPE } from '../utils/wifeOrder';
 import type { DoiMatKhauTarget } from '../utils/matKhau';
 import { DoiMatKhauForm } from './DoiMatKhauForm';
 
@@ -283,9 +284,9 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                   const isLockedByEarlierSameTarget =
                     firstReqIdForTarget !== undefined && firstReqIdForTarget !== req.req_id;
 
-                  const entries = Object.entries(req.changes).filter(([k]) => k !== '_action');
+                  const entries = Object.entries(req.changes).filter(([k]) => k !== '_action' && k !== WIFE_ORDER_CHANGE_FIELD);
                   const reqResolutions = resolutions[req.req_id] ?? {};
-                  const disputeCells = disputesForMember(pendingList, req.target_id);
+                  const disputeCells = req.type === WIFE_ORDER_REQUEST_TYPE ? [] : disputesForMember(pendingList, req.target_id);
                   const isDisputed = disputeCells.length > 0;
                   const disputeReason = disputeReasons[req.target_id] ?? '';
                   // Giá trị thắng Admin đã chọn cho từng ô tranh chấp; duyệt
@@ -451,6 +452,22 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                               duyệt đề xuất kia.
                             </p>
                           )}
+                        </div>
+                      )}
+
+                      {req.type === WIFE_ORDER_REQUEST_TYPE && (
+                        <div className="p-4 space-y-2">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Thứ tự vợ đề xuất</div>
+                          {(['old', 'new'] as const).map((side) => (
+                            <div key={side} className={`p-2.5 rounded-lg border text-xs ${side === 'new' ? 'bg-emerald-50/70 border-emerald-200' : 'bg-stone-50 border-stone-200'}`}>
+                              <div className="font-bold text-stone-900">{side === 'new' ? 'Thứ tự mới' : 'Thứ tự lúc gửi'}</div>
+                              <ol className="mt-1 space-y-0.5 text-stone-800">
+                                {decodeWifeOrder(req.changes[WIFE_ORDER_CHANGE_FIELD]?.[side]).map((id, i) => (
+                                  <li key={id}>Vợ thứ {i + 1}: <strong>{byId.get(id)?.ho_ten ?? 'Người trong gia phả'}</strong></li>
+                                ))}
+                              </ol>
+                            </div>
+                          ))}
                         </div>
                       )}
 

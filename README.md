@@ -3,7 +3,7 @@
 Ứng dụng web quản lý và tra cứu gia phả dạng cây cho một dòng họ: xem cây
 theo đời, tìm người không dấu, tra xưng hô, đề xuất sửa thông tin có phê
 duyệt, nhật ký sửa kể cả Admin, kiểm tra dữ liệu tự động, xác nhận thông
-tin theo chi (nút Tiến độ xác nhận + Copy link từng chi), nhắc ngày giỗ,
+tin theo chi (Tiến độ xác nhận: Hiển thị danh sách Tất cả/Đã/Chưa, nút XÁC NHẬN một chạm), sắp xếp thứ tự vợ lên/xuống, ẩn người khỏi phả đồ online và bản in, nhắc ngày giỗ,
 ảnh đại diện/ảnh mộ, biệt danh, nơi an táng, link bản đồ, đường kim vàng
 về cụ tổ khi chạm/rê chuột vào ô, và in phả đồ khổ lớn 120×240 cm (hai
 lựa chọn "Xuất bản in gia phả" hàng ngang và "Xuất phả đồ trực quan" theo
@@ -36,7 +36,7 @@ Hộp đăng nhập một nút ĐĂNG NHẬP:
 
 ![Đăng nhập họ Mẫu](docs/dang-nhap-mau.png)
 
-Tiến độ xác nhận và Copy link từng chi:
+Tiến độ xác nhận (bản mới: Hiển thị danh sách theo chi, XÁC NHẬN một chạm):
 
 ![Tiến độ xác nhận họ Mẫu](docs/tien-do-xac-nhan-mau.png)
 
@@ -152,11 +152,29 @@ Supabase Dashboard (Authentication → Users).
 
 ## Cập nhật từ bản cũ
 
-Đã cài bản trước thì không cần cài lại: lấy code mới (Fork tự cập nhật
-hoặc tải ZIP đè), chạy thêm trong SQL Editor lần lượt
-`supabase/013-nhap-lieu.sql` rồi `supabase/031-xoa-anh.sql` (chạy lại nhiều
-lần không sao), đặt thêm biến server ở bước 6 nếu chưa có, rồi deploy lại.
-Cài mới từ đầu chỉ cần `supabase/schema.sql` (đã gộp đủ).
+Đã cài bản trước thì không cần cài lại và không mất dữ liệu/xác nhận:
+1. Sao lưu dữ liệu hiện tại trước khi cập nhật.
+2. Lấy code mới (Fork tự cập nhật hoặc tải ZIP đè).
+3. Trong SQL Editor chạy lần lượt `supabase/013-nhap-lieu.sql`,
+   `supabase/031-xoa-anh.sql`, rồi `supabase/2026-12-16-hien-thi-in.sql`
+   (chạy lại nhiều lần không sao). File cuối thêm cột hiển thị phả đồ/file
+   in, mặc định mọi người đều hiển thị.
+4. Đặt thêm biến server ở bước 6 nếu chưa có, rồi deploy lại và kiểm tra
+   số người, số đã xác nhận còn nguyên.
+Cài mới từ đầu chỉ cần `supabase/schema.sql` (đã gộp đủ, gồm cột hiển thị).
+
+Bản mới bỏ nút Copy link chi trong bảng Tiến độ (nút copy link trong hồ sơ từng người vẫn còn). Trong Tiến độ xác nhận, chọn Tất cả/Đã/Chưa
+rồi bấm Hiển thị danh sách của từng chi; danh sách hiện họ tên, năm sinh,
+năm mất, ngày giỗ. Điền tên người xác nhận ở đầu bảng, bấm XÁC NHẬN màu cam
+một chạm để chuyển Đã xác nhận xanh lá.
+
+Nhà nhiều vợ: mở hồ sơ chồng, chọn một vợ rồi bấm lên/xuống; các vị trí còn
+lại tự đánh số lại. Admin áp dụng ngay, Thành viên xếp xong gửi đề xuất.
+
+Mỗi người có tích "Hiển thị trên phả đồ và file in", mặc định bật. Bỏ tích
+thì người đó ẩn khỏi cả phả đồ online và bản in, chỉ còn trong chi tiết mối
+quan hệ của chồng/con/cháu. Mục In ấn có Danh sách ẩn trên phả đồ và file in
+để xem và mở hồ sơ tích lại.
 
 Tài khoản Thành viên là tài khoản dùng chung cho cả họ, nên app không biết
 chắc ai đang bấm: người có mật khẩu Thành viên có thể gõ tên người khác khi

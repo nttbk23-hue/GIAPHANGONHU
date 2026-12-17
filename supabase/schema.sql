@@ -41,6 +41,7 @@ create table if not exists public.members (
   ghi_chu text not null default '',
   chua_xac_minh boolean not null default false,
   id_me text not null default '',
+  hien_thi_in boolean not null default true,
   -- Xác nhận cả họ (mục 4): chua/cho_duyet/da_xac_nhan/tranh_chap
   xac_nhan text not null default 'chua'
     check (xac_nhan in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')),
@@ -60,6 +61,7 @@ create table if not exists public.members (
 -- không ghi đè id_me Admin đã gán): bố đúng 1 vợ -> mẹ là vợ đó; con nối theo
 -- mẹ con_gai (id_bo trỏ về mẹ) -> id_me = mẹ; bố nhiều vợ để trống cho Admin chọn.
 alter table public.members add column if not exists id_me text not null default '';
+alter table public.members add column if not exists hien_thi_in boolean not null default true;
 -- Project cũ: bổ sung 5 cột ngữ cảnh nhật ký sửa (last_change_note = người xác nhận):
 alter table public.members add column if not exists last_changed_by text not null default '';
 alter table public.members add column if not exists last_change_source text not null default '';
@@ -326,6 +328,13 @@ begin
     insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
     values (new.id, 'id_me', old.id_me, new.id_me, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
   end if;
+  if old.hien_thi_in is distinct from new.hien_thi_in then
+    insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
+    values (new.id, 'hien_thi_in',
+      case when old.hien_thi_in then '1' else '0' end,
+      case when new.hien_thi_in then '1' else '0' end,
+      ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
+  end if;
 
   return new;
 end;
@@ -551,7 +560,7 @@ begin
         id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu,
         trang_thai, nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong,
         nghe_nghiep, noi_cong_tac, hoc_vi, hoc_ham, giai_thuong,
-        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me,
+        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me, hien_thi_in,
         last_changed_by, last_change_source, last_change_note,
         last_batch_id, last_request_id,
         version, updated_at
@@ -579,6 +588,7 @@ begin
         coalesce(r ->> 'ghi_chu', ''),
         coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         coalesce(r ->> 'id_me', ''),
+        case when r ? 'hien_thi_in' then coalesce(lower(r ->> 'hien_thi_in') not in ('false', 'f', '0', 'no'), true) else true end,
         coalesce(r ->> 'last_changed_by', ''),
         coalesce(r ->> 'last_change_source', ''),
         coalesce(r ->> 'last_change_note', ''),
@@ -622,6 +632,7 @@ begin
         ghi_chu = coalesce(r ->> 'ghi_chu', ''),
         chua_xac_minh = coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         id_me = coalesce(r ->> 'id_me', ''),
+        hien_thi_in = case when r ? 'hien_thi_in' then coalesce(lower(r ->> 'hien_thi_in') not in ('false', 'f', '0', 'no'), true) else hien_thi_in end,
         last_changed_by = coalesce(r ->> 'last_changed_by', ''),
         last_change_source = coalesce(r ->> 'last_change_source', ''),
         last_change_note = coalesce(r ->> 'last_change_note', ''),
@@ -953,6 +964,13 @@ begin
     insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
     values (new.id, 'id_me', old.id_me, new.id_me, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
   end if;
+  if old.hien_thi_in is distinct from new.hien_thi_in then
+    insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
+    values (new.id, 'hien_thi_in',
+      case when old.hien_thi_in then '1' else '0' end,
+      case when new.hien_thi_in then '1' else '0' end,
+      ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
+  end if;
 
   -- Mục 4: theo dõi thêm 3 cột xác nhận cả họ.
   if old.xac_nhan is distinct from new.xac_nhan then
@@ -1170,7 +1188,7 @@ begin
         id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu,
         trang_thai, nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong,
         nghe_nghiep, noi_cong_tac, hoc_vi, hoc_ham, giai_thuong,
-        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me,
+        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me, hien_thi_in,
         xac_nhan, xac_nhan_boi, xac_nhan_luc,
         last_changed_by, last_change_source, last_change_note,
         last_batch_id, last_request_id,
@@ -1199,6 +1217,7 @@ begin
         coalesce(r ->> 'ghi_chu', ''),
         coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         coalesce(r ->> 'id_me', ''),
+        case when r ? 'hien_thi_in' then coalesce(lower(r ->> 'hien_thi_in') not in ('false', 'f', '0', 'no'), true) else true end,
         case when coalesce(r ->> 'xac_nhan', 'chua') in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')
              then r ->> 'xac_nhan' else 'chua' end,
         coalesce(r ->> 'xac_nhan_boi', ''),
@@ -1246,6 +1265,7 @@ begin
         ghi_chu = coalesce(r ->> 'ghi_chu', ''),
         chua_xac_minh = coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         id_me = coalesce(r ->> 'id_me', ''),
+        hien_thi_in = case when r ? 'hien_thi_in' then coalesce(lower(r ->> 'hien_thi_in') not in ('false', 'f', '0', 'no'), true) else hien_thi_in end,
         -- Mục 4: giữ trạng thái xác nhận app gửi kèm; app cũ không gửi
         -- 3 cột này thì giữ nguyên giá trị đang có (không xóa xác nhận).
         xac_nhan = case
@@ -1891,6 +1911,13 @@ begin
     insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
     values (new.id, 'id_me', old.id_me, new.id_me, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
   end if;
+  if old.hien_thi_in is distinct from new.hien_thi_in then
+    insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
+    values (new.id, 'hien_thi_in',
+      case when old.hien_thi_in then '1' else '0' end,
+      case when new.hien_thi_in then '1' else '0' end,
+      ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
+  end if;
 
   -- Lệnh 013: biệt danh, nơi an táng, link bản đồ mộ.
   if old.biet_danh is distinct from new.biet_danh then
@@ -2122,7 +2149,7 @@ begin
         id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu,
         trang_thai, nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong,
         nghe_nghiep, noi_cong_tac, hoc_vi, hoc_ham, giai_thuong,
-        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me,
+        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me, hien_thi_in,
         biet_danh, noi_an_tang, link_ban_do,
         xac_nhan, xac_nhan_boi, xac_nhan_luc,
         last_changed_by, last_change_source, last_change_note,
@@ -2152,6 +2179,7 @@ begin
         coalesce(r ->> 'ghi_chu', ''),
         coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         coalesce(r ->> 'id_me', ''),
+        case when r ? 'hien_thi_in' then coalesce(lower(r ->> 'hien_thi_in') not in ('false', 'f', '0', 'no'), true) else true end,
         left(coalesce(r ->> 'biet_danh', ''), 200),
         left(coalesce(r ->> 'noi_an_tang', ''), 500),
         case when coalesce(r ->> 'link_ban_do', '') ~* '^https://[^[:space:]]+$'
@@ -2203,6 +2231,7 @@ begin
         ghi_chu = coalesce(r ->> 'ghi_chu', ''),
         chua_xac_minh = coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         id_me = coalesce(r ->> 'id_me', ''),
+        hien_thi_in = case when r ? 'hien_thi_in' then coalesce(lower(r ->> 'hien_thi_in') not in ('false', 'f', '0', 'no'), true) else hien_thi_in end,
         -- Lệnh 013: app cũ (chưa biết 3 cột mới) không gửi thì giữ nguyên.
         biet_danh = case when r ? 'biet_danh' then left(coalesce(r ->> 'biet_danh', ''), 200) else biet_danh end,
         noi_an_tang = case when r ? 'noi_an_tang' then left(coalesce(r ->> 'noi_an_tang', ''), 500) else noi_an_tang end,

@@ -38,7 +38,7 @@ export const AI_DIEN_PHAN_NAO: BuocHuongDan[] = [
   },
   {
     tieuDe: 'Bước 2. Admin chia việc theo chi',
-    noiDung: 'Mở hàng "Chưa nối", lọc theo chi, bấm "Tải danh sách". Gửi cho từng trưởng chi kèm link xác nhận chi.',
+    noiDung: 'Mở Tiến độ xác nhận, chọn Tất cả/Đã/Chưa rồi bấm Hiển thị danh sách từng chi để giao việc cho trưởng chi.',
   },
   {
     tieuDe: 'Bước 3. Trưởng chi giao con cháu',
@@ -46,7 +46,7 @@ export const AI_DIEN_PHAN_NAO: BuocHuongDan[] = [
   },
   {
     tieuDe: 'Bước 4. Theo dõi tiến độ',
-    noiDung: 'Xem bảng xác nhận theo chi và hàng "Chưa nối" để biết chi mình còn thiếu ai.',
+    noiDung: 'Điền tên người xác nhận ở đầu bảng Tiến độ, bấm XÁC NHẬN màu cam một chạm. Xem danh sách từng chi và hàng "Chưa nối" để biết còn thiếu ai.',
   },
 ];
 

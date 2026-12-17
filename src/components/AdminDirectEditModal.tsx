@@ -357,13 +357,13 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                 );
               }
 
-              if (col === 'chua_xac_minh') {
+              if (col === 'chua_xac_minh' || col === 'hien_thi_in') {
                 return (
                   <div key={col} className="sm:col-span-3">
                     <label className="flex items-center gap-2 font-bold text-stone-700 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={draft.chua_xac_minh === true}
+                        checked={col === 'hien_thi_in' ? draft.hien_thi_in !== false : draft.chua_xac_minh === true}
                         onChange={(e) =>
                           setDraft((prev) =>
                             prev ? { ...prev, chua_xac_minh: e.target.checked } : prev
@@ -373,7 +373,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       />
                       {label}{fieldHelp(col)}
                       <span className="font-normal text-stone-500">
-                        — tick khi thông tin người này còn cần các cụ xác nhận (đời 1–3 mặc định tick sẵn)
+                        {col === 'hien_thi_in' ? '— bỏ tích thì không hiện trên phả đồ online và file in, chỉ còn trong chi tiết quan hệ' : '— tick khi thông tin người này còn cần các cụ xác nhận (đời 1–3 mặc định tick sẵn)'}
                       </span>
                     </label>
                   </div>
@@ -418,7 +418,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
               {isNew ? '➕ Thêm Thành Viên Mới (Admin)' : `🛠️ Admin Sửa Trực Tiếp: ${draft.ho_ten}`}
             </h2>
             <p className="text-xs text-amber-200/90">
-              Chỉnh sửa toàn bộ 26 cột chuẩn CSV • Hỗ trợ nút Hoàn tác (Undo)
+              Chỉnh sửa toàn bộ 27 cột chuẩn CSV • Hỗ trợ nút Hoàn tác (Undo)
             </p>
           </div>
           <button

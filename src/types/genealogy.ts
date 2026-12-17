@@ -26,10 +26,12 @@ export const CSV_COLUMNS = [
   'biet_danh',
   'noi_an_tang',
   'link_ban_do',
+  // 16/12/2026: mặc định hiển thị trong file in; bỏ tích chỉ ẩn khỏi bản in.
+  'hien_thi_in',
 ] as const;
 
 /** Lệnh 013: các cột mới, file cũ thiếu vẫn nhập được (để trống). */
-export const OPTIONAL_CSV_COLUMNS = ['id_me', 'biet_danh', 'noi_an_tang', 'link_ban_do'] as const;
+export const OPTIONAL_CSV_COLUMNS = ['id_me', 'biet_danh', 'noi_an_tang', 'link_ban_do', 'hien_thi_in'] as const;
 
 export type CsvColumnKey = (typeof CSV_COLUMNS)[number];
 
@@ -79,6 +81,8 @@ export interface Member {
   noi_an_tang: string;
   /** Lệnh 013: link bản đồ vị trí mộ (chỉ https://). */
   link_ban_do: string;
+  /** Hiển thị trên phả đồ + file in (mặc định true; false chỉ còn chi tiết quan hệ). */
+  hien_thi_in: boolean;
   /** Mục 4: xác nhận cả họ. Khác chua_xac_minh (dấu "?" trên cây/in). */
   xac_nhan: XacNhanStatus;
   /** Admin đã duyệt da_xac_nhan (trống nếu chưa). */
@@ -115,6 +119,7 @@ export interface NewMemberInput {
   biet_danh?: string;
   noi_an_tang?: string;
   link_ban_do?: string;
+  hien_thi_in?: boolean;
 }
 
 export interface ImportResult {
@@ -131,6 +136,7 @@ export const REQUEST_TYPE_LABELS: Record<string, string> = {
   THEM_NGUOI: 'Thêm người mới',
   xac_nhan: 'Xác nhận cả họ — đề xuất sửa',
   gan_me: 'Đề xuất chọn con của mẹ',
+  doi_thu_tu_vo: 'Đề xuất đổi thứ tự vợ',
 };
 
 /** One field change inside a pending request. The field name is the map key. */
@@ -255,6 +261,7 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   biet_danh: 'Biệt danh (tên thường gọi)',
   noi_an_tang: 'Nơi an táng',
   link_ban_do: 'Link Google Maps vị trí mộ',
+  hien_thi_in: 'Hiển thị trên phả đồ và file in',
 };
 
 export const VAI_TRO_LABELS: Record<VaiTro, string> = {

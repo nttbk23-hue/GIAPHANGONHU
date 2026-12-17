@@ -74,6 +74,8 @@ const EDITABLE_PROFILE_FIELDS: CsvColumnKey[] = [
   'noi_an_tang',
   'link_ban_do',
   'ghi_chu',
+  'thu_tu',
+  'hien_thi_in',
 ];
 
 
@@ -169,6 +171,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
         biet_danh: '',
         noi_an_tang: '',
         link_ban_do: '',
+        hien_thi_in: '1',
       };
     }
     if (forMode === 'add_spouse') {
@@ -202,13 +205,14 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
         biet_danh: '',
         noi_an_tang: '',
         link_ban_do: '',
+        hien_thi_in: '1',
       };
     }
     const init: Record<string, string | number> = {};
     for (const col of CSV_COLUMNS) {
       // "Chưa xác minh" + mẹ (id_me) là Admin-only, không đưa vào đề xuất Thành viên.
       if (col === 'chua_xac_minh' || col === 'id_me') continue;
-      init[col] = member[col];
+      init[col] = col === 'hien_thi_in' ? (member.hien_thi_in === false ? '0' : '1') : member[col] as string | number;
     }
     return init;
   };
@@ -291,7 +295,9 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
       const oldVal =
         col === 'ho_ten'
           ? normalizeHoTen(activeMember[col])
-          : String(activeMember[col] ?? '').trim();
+          : col === 'hien_thi_in'
+            ? activeMember.hien_thi_in === false ? '0' : '1'
+            : String(activeMember[col] ?? '').trim();
       const newVal =
         col === 'ho_ten' ? normalizeHoTen(draft[col]) : String(draft[col] ?? '').trim();
       if (oldVal !== newVal) {
@@ -975,7 +981,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                       }
                     >
                       <label className="block font-semibold text-stone-700 mb-1">
-                        {FIELD_LABELS[col]}
+                        {col === 'thu_tu' && draft.vai_tro === 'vo_dau' && draft.id_chong ? 'Thứ tự vợ' : FIELD_LABELS[col]}
                         {TRO_GIUP_THEO_O[col] ? <HelpButton topic={TRO_GIUP_THEO_O[col]!} className="ml-1" /> : null}
                         {isChanged && (
                           <span className="ml-1.5 text-[10px] text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded font-bold">
@@ -983,7 +989,14 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                           </span>
                         )}
                       </label>
-                      {col === 'trang_thai' ? (
+                      {col === 'hien_thi_in' ? (
+                        <label className="flex items-center gap-3 min-h-[44px] cursor-pointer font-semibold text-stone-800">
+                          <input type="checkbox" checked={String(draft.hien_thi_in ?? '1') !== '0'} onChange={(e) => setDraft((prev) => ({ ...prev, hien_thi_in: e.target.checked ? '1' : '0' }))} className="w-6 h-6 accent-red-800 cursor-pointer" />
+                          <span>Hiển thị trên phả đồ và file in <span className="block text-xs font-normal text-stone-500">Bỏ tích: không hiện trên phả đồ online và file in, chỉ còn trong chi tiết quan hệ.</span></span>
+                        </label>
+                      ) : col === 'thu_tu' ? (
+                        <OrderNumberInput value={Number(draft.thu_tu) || 1} ariaLabel={draft.vai_tro === 'vo_dau' ? 'Thứ tự vợ' : 'Thứ tự'} onCommit={(next) => setDraft((prev) => ({ ...prev, thu_tu: next }))} className="w-full px-3 py-2 border border-stone-300 rounded-lg bg-white" />
+                      ) : col === 'trang_thai' ? (
                         <select
                           value={String(draft.trang_thai ?? 'con_song')}
                           onChange={(e) =>

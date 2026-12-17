@@ -54,7 +54,9 @@ import { CsvColumnKey, Member, MemberChange } from './types/genealogy';
 import { detectDataWarnings, hasOcrWarningText, rankMemberSearch } from './utils/genealogyRules';
 import { UpdateGuide } from './components/UpdateGuide';
 import { motherConfirmNote } from './utils/motherProposal';
+import { encodeWifeOrder, WIFE_ORDER_CHANGE_FIELD, WIFE_ORDER_REQUEST_TYPE, wivesOfHusband } from './utils/wifeOrder';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
+import { membersForTree } from './utils/printVisibility';
 
 export function App() {
   const store = useGenealogyStore();
@@ -197,6 +199,8 @@ export function App() {
   );
 
   // Real-time warnings
+  // Bỏ tích hiển thị: ẩn cả cây online + file in; tìm kiếm/thống kê/Tiến độ vẫn dùng store.members.
+  const treeMembers = useMemo(() => membersForTree(store.members), [store.members]);
   const warnings = useMemo(() => detectDataWarnings(store.members), [store.members]);
   const warningMemberIds = useMemo(() => new Set(warnings.map((w) => w.memberId)), [warnings]);
 
@@ -1221,7 +1225,7 @@ export function App() {
       <ErrorBoundary resetKeys={[activeTab]} onReset={() => setActiveTab('ORG_CHART')}>
       {activeTab === 'ORG_CHART' ? (
         <OrgChartCanvas
-          members={store.members}
+          members={treeMembers}
           selectedMemberId={selectedMemberId}
           highlightedMemberId={highlightedMemberId}
           focusedRootId={focusedRootId}
@@ -1314,6 +1318,28 @@ export function App() {
           selectedMember ? store.gioSelectedIds.includes(selectedMember.id) : false
         }
         onToggleGioSelected={store.toggleGioSelected}
+        onReorderWife={async (wife, newOrder) => {
+          await store.adminUpdateMembers([{ ...wife, thu_tu: newOrder }], `Sắp xếp thứ tự vợ ${wife.ho_ten} thành vợ thứ ${newOrder}`);
+        }}
+        onProposeWifeOrder={async (husband, orderedWives, byName) => {
+          const current = wivesOfHusband(store.members, husband.id);
+          await store.submitPendingRequest({
+            targetId: husband.id,
+            baseVersion: husband.version || 1,
+            type: WIFE_ORDER_REQUEST_TYPE,
+            note: `Đề xuất thứ tự vợ của ${husband.ho_ten}: ${orderedWives.map((w, i) => `Vợ thứ ${i + 1}: ${w.ho_ten}`).join('; ')}`,
+            by: byName,
+            changes: {
+              [WIFE_ORDER_CHANGE_FIELD]: {
+                old: encodeWifeOrder(current.map((w) => w.id)),
+                new: encodeWifeOrder(orderedWives.map((w) => w.id)),
+              },
+            },
+          });
+        }}
+        onTogglePrintVisible={async (m, visible) => {
+          await store.adminUpdateMembers([{ ...m, hien_thi_in: visible }], `${visible ? 'Hiển thị' : 'Ẩn'} ${m.ho_ten} trên phả đồ và file in`);
+        }}
         fetchMemberChanges={store.fetchMemberChanges}
         onRestoreChange={async (member, change: MemberChange) => {
           // Khôi phục old_value qua đường sửa trực tiếp (ghi dòng nhật ký
@@ -1333,7 +1359,7 @@ export function App() {
             [field]:
               field === 'doi' || field === 'thu_tu'
                 ? Math.max(1, parseInt(raw, 10) || 1)
-                : field === 'chua_xac_minh'
+                : field === 'chua_xac_minh' || field === 'hien_thi_in'
                   ? raw === '1' || raw === 'true'
                   : raw,
           } as Member;
@@ -1395,6 +1421,10 @@ export function App() {
         editorName={store.editorName}
         onEditorNameChange={store.setEditorName}
         onLogFinalExport={logFinalExport}
+        onOpenMember={(member) => {
+          setPrintModalOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
       />
 
       <ConfirmationListModal
@@ -1415,7 +1445,7 @@ export function App() {
         }
       />
 
-      {/* Lệnh 037 + anh Hán 16/12: Tiến độ mở cho cả Thành viên, có Copy link chi;
+      {/* Lệnh 037 + anh Hán 16/12: Tiến độ mở cho cả Thành viên, xem danh sách từng chi;
           phần duyệt/chờ duyệt/tranh chấp chỉ hiện khi isAdmin. */}
       {(store.role === 'admin' || store.role === 'member') && (
         <ConfirmationProgressModal
@@ -1428,6 +1458,7 @@ export function App() {
           editorName={store.editorName}
           onEditorNameChange={store.setEditorName}
           onApproveConfirmation={store.adminApproveConfirmation}
+          onConfirmMember={(member, byName) => store.confirmMember(member, byName)}
           onOpenMember={(member) => {
             setConfirmationProgressOpen(false);
             jumpAndFocusMember(member, true);

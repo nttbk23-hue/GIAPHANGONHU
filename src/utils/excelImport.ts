@@ -466,6 +466,7 @@ export function parseGiaPhaRows(rows: unknown[][], existing: Member[]): ExcelImp
       dia_chi: '',
       ghi_chu,
       chua_xac_minh: false,
+      hien_thi_in: true,
       id_me: isWife ? '' : refId(r.me),
       biet_danh: r.biet_danh,
       noi_an_tang: r.noi_an_tang,

@@ -593,7 +593,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         ? normalizeHoTen(rawValue)
         : col === 'doi' || col === 'thu_tu'
           ? Math.max(1, parseInt(String(rawValue), 10) || 1)
-          : col === 'chua_xac_minh'
+          : col === 'chua_xac_minh' || col === 'hien_thi_in'
             ? rawValue === true || rawValue === '1'
             : rawValue;
     setDirtyEdits((prev) => {
@@ -741,6 +741,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   dia_chi: '',
                   ghi_chu: '',
                   chua_xac_minh: false,
+                  hien_thi_in: true,
                   id_me: '',
                   biet_danh: '',
                   noi_an_tang: '',
@@ -1400,15 +1401,15 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                             </td>
                           );
                         }
-                        if (col === 'chua_xac_minh') {
+                        if (col === 'chua_xac_minh' || col === 'hien_thi_in') {
                           return (
                             <td key={col} className="p-0.5 border-r border-stone-200 text-center">
                               <input
                                 type="checkbox"
-                                checked={val === true || val === '1'}
+                                checked={col === 'hien_thi_in' ? val !== false && val !== '0' : val === true || val === '1'}
                                 onChange={(e) => updateExcelCell(row.id, col, e.target.checked)}
                                 className="w-4 h-4 accent-amber-700 cursor-pointer align-middle"
-                                title="Chưa xác minh (hiện dấu ?)"
+                                title={col === 'hien_thi_in' ? 'Hiển thị trên phả đồ và file in' : 'Chưa xác minh (hiện dấu ?)'}
                               />
                             </td>
                           );
