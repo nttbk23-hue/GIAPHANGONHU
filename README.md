@@ -163,6 +163,14 @@ Admin thấy), bắt buộc xác nhận mật khẩu Admin hiện tại; mật k
 không được trùng mật khẩu Thành viên. Quên mật khẩu Admin thì đặt lại trong
 Supabase Dashboard (Authentication → Users).
 
+Đăng nhập báo sai mật khẩu dù đã tạo tài khoản: kiểm tra 4 điểm — (1) Vercel
+`VITE_ADMIN_EMAIL`/`VITE_MEMBER_EMAIL` phải khớp đúng từng ký tự email trong
+Supabase Authentication → Users của cùng project; (2) sửa env xong phải
+Redeploy trên Vercel mới có hiệu lực; (3) mật khẩu gõ phải đúng mật khẩu đã
+đặt khi tạo user, không phải mật khẩu Vercel/Supabase; (4) không nhầm project
+Supabase/Vercel. Giao diện Authentication → Users có thể khác ảnh hướng dẫn
+theo bản Supabase, chỉ cần thấy đủ 2 email và vai trò `admin`/`member`.
+
 ## Cập nhật từ bản cũ
 
 Đã cài bản trước thì không cần cài lại và không mất dữ liệu/xác nhận:
@@ -238,3 +246,8 @@ trưởng họ sử dụng? Gói hướng dẫn cài đặt giúp: 699.000đ (ch
 nhập liệu phả giấy tính riêng theo số người). Đăng ký tại form [Đăng ký cài đặt Gia phả dòng họ](https://forms.gle/jDpmctYAKMNSrrJ28).
 
 Nếu thấy hữu ích, hãy bấm Star cho repo.
+
+
+## Đánh đổi mật khẩu chung
+
+App dùng 1 mật khẩu Admin và 1 mật khẩu Thành viên cho cả họ để người lớn tuổi dễ dùng. Đổi lại, không phân biệt được từng người đăng nhập; chỉ phát mật khẩu Thành viên trong họ, đổi mật khẩu khi lộ, và Admin chỉ giao cho người phụ trách gia phả.
