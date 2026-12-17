@@ -40,6 +40,19 @@ Tiến độ xác nhận (bản mới: Hiển thị danh sách theo chi, XÁC NH
 
 ![Tiến độ xác nhận họ Mẫu](docs/tien-do-xac-nhan-mau.png)
 
+Sắp xếp thứ tự vợ bằng nút lên/xuống, các vị trí còn lại tự đánh số lại:
+
+![Thứ tự vợ họ Mẫu](docs/thu-tu-vo-mau.png)
+
+Tích "Hiển thị trên phả đồ và file in" trong chi tiết từng người; bỏ tích
+thì ẩn cả phả đồ online và bản in, chỉ còn trong chi tiết quan hệ:
+
+![Hiển thị phả đồ họ Mẫu](docs/hien-thi-pha-do-mau.png)
+
+Danh sách ẩn trên phả đồ và file in trong mục In ấn:
+
+![Danh sách ẩn họ Mẫu](docs/danh-sach-an-mau.png)
+
 ## Cần chuẩn bị
 
 - Tài khoản [Supabase](https://supabase.com) (gói Free đủ dùng cho một họ).
