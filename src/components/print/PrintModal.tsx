@@ -241,7 +241,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
       );
       if (r8Issues.length > 0) {
         setDownloadMsg(
-          `Chặn in (R8): ${r8Issues.map((i) => i.message).join(' ')} Hãy tải lại trang để lấy dữ liệu mới nhất.`,
+          `Chưa in được: ${r8Issues.map((i) => i.message).join(' ')} Hãy tải lại trang để lấy dữ liệu mới nhất.`,
         );
         return;
       }
@@ -289,7 +289,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
       scopeMembers,
     );
     if (r8Issues.length > 0) {
-      throw new Error(`Chặn in (R8): ${r8Issues.map((i) => i.message).join(' ')}`);
+      throw new Error(`Chưa in được: ${r8Issues.map((i) => i.message).join(' ')}`);
     }
     const enc = await renderAndEncode(renderPosterCanvas, scopeMembers);
     const res = { ...enc, peopleCount: scopeMembers.length };
