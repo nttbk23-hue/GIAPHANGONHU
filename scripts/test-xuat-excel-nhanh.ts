@@ -162,6 +162,9 @@ check(sheet2Xml.includes('<sheetProtection') && sheet2Xml.includes('<conditional
 check(workbookXml.includes('name="DS_Bo"') && workbookXml.includes('name="DS_Chong"') && workbookXml.includes('name="DS_Rong"'), 'thiếu defined name danh sách chọn theo vai trò');
 check(strFromU8(zip['xl/styles.xml']).includes('FFF8696B'), 'thiếu fill đỏ ô khóa');
 check(guide.includes('ĐỎ: ô đã khóa') && guide.includes('Chọn Vai trò trước'), 'Huong_dan thiếu giải thích ô đỏ khóa');
+check(guide.includes('Giới tính tự nhảy theo Vai trò') && guide.includes('trùng thứ tự vợ'), 'Huong_dan thiếu tự kiểm giới tính/thứ tự');
+check(sheet2Xml.includes('Giới tính lệch Vai trò') && sheet2Xml.includes('Trùng thứ tự con cùng bố') && sheet2Xml.includes('Năm mất trước năm sinh'), 'Kiểm tra Excel thiếu logic tự kiểm mới');
+check(!sheet2Xml.includes('sqref="D'), 'Giới tính còn dropdown sửa tay');
 check(sheet2Xml.includes('<f>IF(B'), 'thiếu công thức xanh form mới');
 check(sheet1Xml.includes('orientation="portrait"') && sheet1Xml.includes('fitToPage="1"'), 'Huong_dan chưa A4 dọc');
 console.log(`File thật ${outPath}: ${sel.members.length} người, nhập lại ${rFile.added.length}, lỗi ${rFile.errors.length}`);
@@ -208,13 +211,13 @@ console.log(`File thật ${outPath}: ${sel.members.length} người, nhập lạ
   const values = branchRowValues(dau, inBranch);
   check(values[6] === '' && values[7] === '' && values[8] === '' && values[9] === '', 'xuất Excel: Bố/Mẹ con dâu chưa trống');
   const guideText = branchGuideLines([neo, dau], { members: [neo, dau], roots: [neo], startDoi: 2 }, { title: 'Mẫu', exportedAt: new Date() }).join('\n');
-  check(guideText.includes('để trống cả ID bố, ID mẹ và ID chồng'), 'guide xuất chưa dặn con dâu trống Bố/Mẹ/Chồng');
+  check(guideText.includes('để trống cả Mã bố, Mã mẹ và Mã chồng'), 'guide xuất chưa dặn con dâu trống Bố/Mẹ/Chồng');
   check(!guideText.includes('chưa gán'), 'guide xuất còn chữ chưa gán');
   const wb = buildBranchWorkbook([neo, dau], { members: [neo, dau], roots: [neo], startDoi: 2 }, { title: 'Mẫu', exportedAt: new Date() });
   const data = wb.find((x: any) => x.sheet === 'Dien_gia_pha')!.data as any[][];
   const dauRow = data[4];
   check(dauRow[4].value === 3 && dauRow[4].type === Number, 'con dâu chưa rõ chồng: đời ghi sẵn, không mất khi Excel tính lại');
-  check(String(dauRow[16].value).includes('C5<>"Con dâu chưa rõ chồng"'), 'Kiểm tra còn báo Thiếu ID bố cho con dâu');
+  check(String(dauRow[16].value).includes('C5<>"Con dâu chưa rõ chồng"'), 'Kiểm tra còn báo Thiếu Mã bố cho con dâu');
 }
 
 if (failures) {
