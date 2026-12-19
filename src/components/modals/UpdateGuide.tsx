@@ -19,7 +19,7 @@ export function UpdateGuide({ defaultOpen = false }: { defaultOpen?: boolean }) 
       {open && (
         <div className="px-3.5 pb-3.5 text-sm leading-relaxed space-y-2">
           <p>
-            <strong>1. Chọn đúng người trước:</strong> gõ tên không dấu (vd “van an”) hoặc mã ID,
+            <strong>1. Chọn đúng người trước:</strong> gõ tên không dấu (vd “van an”) 
             bấm chọn. Vào form kiểm tra banner đỏ <strong>“Đang sửa hồ sơ của …”</strong> đúng
             tên / đời / mã chưa.
           </p>
