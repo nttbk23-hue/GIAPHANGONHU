@@ -13,8 +13,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mjsTests = [
   'scripts/test-change-log.mjs',
   'scripts/test-data-rules.mjs',
-  'scripts/test-seed-mau.mjs',
-  'scripts/test-xung-ho.mjs',
   'scripts/test-thu-tu-hook.mjs',
 ];
 const tsTests = [
@@ -44,7 +42,10 @@ const tsTests = [
   'scripts/test-danh-sach-an-in.ts',
   'scripts/test-noi-chi-don-gian.ts',
   'scripts/test-xuat-excel-nhanh.ts',
-  // .mjs nhưng import thẳng file .ts nên đóng gói qua esbuild như test .ts.
+  // .mjs nhưng import thẳng file .ts nên đóng gói qua esbuild như test .ts,
+  // để CI Node 20 cũng chạy được (Node 20 chưa tự đọc file .ts).
+  'scripts/test-seed-mau.mjs',
+  'scripts/test-xung-ho.mjs',
   'scripts/test-thu-tu.mjs',
 ];
 
