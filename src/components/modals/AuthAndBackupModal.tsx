@@ -241,7 +241,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
     e.target.value = '';
     if (!file) return;
     if (/\.xlsx$/i.test(file.name) && file.size > 5 * 1024 * 1024) {
-      setStatusMsg('File Excel trên 5MB: lưu thành CSV rồi nhập lại giúp em.');
+      setStatusMsg('File Excel trên 5MB: lưu dạng file bảng tính nhẹ (CSV) rồi nhập lại giúp em.');
       return;
     }
     setBusy(true);
@@ -339,7 +339,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
                 ☁️ Bảng `members` trên Supabase hiện đang trống (0 bản ghi)!
               </div>
               <p>
-                Bạn có thể bấm nút bên dưới để nạp ngay toàn bộ thành viên mẫu từ CSV lên
+                Bạn có thể bấm nút bên dưới để nạp ngay toàn bộ thành viên mẫu lên
                 Supabase (tương đương chạy lệnh <code>npm run seed</code>).
               </p>
               <button
@@ -391,9 +391,9 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
             <input value={editorName} onChange={(e) => onEditorNameChange(e.target.value)} placeholder="Họ tên người nhập file" className="w-full min-h-[44px] px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white text-sm" />
             <input ref={excelInputRef} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={handleExcelFile} className="hidden" />
             <button type="button" disabled={busy} onClick={() => excelInputRef.current?.click()} className="w-full min-h-[48px] p-3 rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white font-bold flex items-center justify-center gap-2 text-sm cursor-pointer">
-              <Upload className="w-4 h-4" /> Nhập file Excel/CSV đã điền
+              <Upload className="w-4 h-4" /> Nhập file Excel đã điền
             </button>
-            <p className="text-xs text-stone-500">File Excel trên 5MB: lưu thành CSV rồi nhập.</p>
+            <p className="text-xs text-stone-500">File Excel trên 5MB: lưu dạng file bảng tính nhẹ (CSV) rồi nhập.</p>
             {excelIssues && (excelIssues.errors.length > 0 || excelIssues.warnings.length > 0) ? (
               <div className="max-h-48 overflow-y-auto rounded-lg bg-white border border-stone-200 p-2 space-y-1 text-sm">
                 {excelIssues.errors.slice(0, 50).map((x, i) => (<div key={`e${i}`} className="text-rose-700 font-semibold">• {formatIssue(x)}</div>))}
