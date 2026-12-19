@@ -1,3 +1,12 @@
+# Nhật ký cập nhật
+
+## v1.2.3 — 19/12/2026
+- Màn cover đỏ tươi ánh vàng kim: 100 câu châm ngôn đạo hiếu thư pháp đen đổi mỗi lần mở, tiêu đề 2 dòng như chiếu thư chữ vàng kim viền đen, nút Vào xem gia phả.
+- Lịch giỗ đồng bộ điện thoại chọn theo từng người; giỗ sắp tới giữ banner bên trong app.
+- Xuất Excel theo chi chọn người đầu chi, xuất tổng đủ người kể cả chi chưa nối; chống file trống.
+- Sửa Excel Repairs: thứ tự XML đúng chuẩn Microsoft Excel, mở thẳng sheet dữ liệu.
+- Nâng cấp từ v1.2.2: sao lưu trước, không migration mới, deploy lại, dữ liệu/xác nhận/custom giữ nguyên.
+
 ## v1.2.2 — 19/12/2026
 - Giới tính tự nhảy theo Vai trò và khóa xanh trong Excel/Bảng Excel nhanh: Cụ Tổ/Con trai Nam, Con gái/Vợ/Con dâu Nữ.
 - Cột Kiểm tra tự báo trùng thứ tự vợ/con, ID bố/mẹ/chồng sai giới tính/vai trò/đời, khai bố/chồng sau con/vợ, năm mất trước năm sinh, năm tương lai, ngày giỗ âm sai.

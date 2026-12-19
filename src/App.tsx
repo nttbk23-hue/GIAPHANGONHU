@@ -54,6 +54,7 @@ import { useAppModals } from './hooks/useAppModals';
 import { CsvColumnKey, Member, MemberChange } from './types/genealogy';
 import { detectDataWarnings, hasOcrWarningText, rankMemberSearch } from './utils/genealogyRules';
 import { UpdateGuide } from './components/modals/UpdateGuide';
+import { ManChaoDaoHieu, danhDauDaXemChao, useCauDaoHieu } from './components/common/ManChaoDaoHieu';
 import { motherConfirmNote } from './utils/motherProposal';
 import { encodeWifeOrder, WIFE_ORDER_CHANGE_FIELD, WIFE_ORDER_REQUEST_TYPE, wivesOfHusband } from './utils/wifeOrder';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
@@ -387,6 +388,7 @@ export function App() {
   }, [store.members]);
 
   // Summary counts shown in the header
+  const cauDaoHieu = useCauDaoHieu();
   const summaryCounts = useMemo(() => {
     let alive = 0;
     let deceased = 0;
@@ -421,7 +423,7 @@ export function App() {
   // client-side by the store (serverless auth is a later step).
   if (store.role === 'guest') {
     return (
-      <div className="h-dvh w-screen flex flex-col items-center justify-center overflow-hidden bg-[#f7ead0] text-stone-900 px-4">
+      <div className="h-dvh w-screen flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,#fff3d6_0%,#f7ead0_55%,#ecd9ae_100%)] text-stone-900 px-4">
         <div className="relative w-full max-w-xl">
           <img
             src="/images/ui-title-banner.png"
@@ -429,23 +431,27 @@ export function App() {
             className="w-full h-auto rounded-xl shadow-lg border-2 border-amber-700/40"
           />
         </div>
-        <div className="mt-6 max-w-md w-full bg-white/85 backdrop-blur border border-amber-900/25 rounded-2xl shadow-xl p-6 text-center">
-          <h1 className="font-display font-bold text-xl text-red-900">
-            Gia phả dòng tộc
+        <div className="cover-do-vang-kim mt-6 max-w-md w-full rounded-3xl p-7 sm:p-8 text-center">
+          <h1 className="chu-vang-kim font-chieu-thu uppercase leading-none">
+            <span className="block text-[2rem] sm:text-4xl tracking-[0.06em]">GIA PHẢ DÒNG TỘC</span>
+            {store.settings.ten_ho?.trim() ? (
+              <span className="mt-1.5 block text-4xl sm:text-5xl tracking-[0.1em]">
+                HỌ {store.settings.ten_ho.trim().toLocaleUpperCase('vi-VN')}
+              </span>
+            ) : null}
           </h1>
-          <p className="mt-2 text-sm text-stone-600 leading-relaxed">
-            Phả đồ chỉ dành cho người trong họ. Vui lòng nhập mật khẩu Thành viên
-            hoặc Quản trị để xem thông tin gia phả và chỉnh sửa.
+          <p className="font-thu-phap mt-4 text-[2rem] sm:text-4xl font-bold leading-snug text-black [text-shadow:0_1px_0_rgba(255,220,140,0.45)]">
+            “{cauDaoHieu}”
           </p>
           <button
             type="button"
-            onClick={() => setLoginModalOpen(true)}
-            className="mt-4 w-full py-2.5 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-sm shadow cursor-pointer transition"
+            onClick={() => { danhDauDaXemChao(); setLoginModalOpen(true); }}
+            className="nut-vao-gia-pha mt-7 w-full min-h-[52px] rounded-2xl px-6 py-3 cursor-pointer transition"
           >
-            Nhập mật khẩu để xem gia phả
+            <span className="chu-vang-kim text-lg font-extrabold tracking-wide">Vào xem gia phả</span>
           </button>
-          <p className="mt-3 text-[11px] text-stone-500">
-            Mật khẩu do trưởng họ giữ. Đăng xuất sẽ khóa lại phả đồ.
+          <p className="mt-4 text-xs sm:text-[13px] font-medium text-amber-100/95">
+            Đăng nhập bằng mật khẩu Thành Viên hoặc Admin
           </p>
         </div>
         <LoginModal
@@ -521,6 +527,7 @@ export function App() {
 
   return (
     <div className="h-dvh w-screen flex flex-col overflow-hidden bg-[#fdf8ef] text-stone-900">
+      <ManChaoDaoHieu cau={cauDaoHieu} tenHo={store.settings.ten_ho} />
       {/* Top Heritage Header */}
       <header
         className={`sticky top-0 bg-gradient-to-r from-red-950 via-red-900 to-red-950 text-amber-50 border-b-2 border-amber-500/60 px-3 sm:px-5 shadow-md shrink-0 z-30 ${

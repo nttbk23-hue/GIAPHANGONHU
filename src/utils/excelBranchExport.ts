@@ -120,6 +120,10 @@ export function collectBranch(members: Member[], roots: Member[]): BranchSelecti
   };
   const realRoots = roots.filter((r) => r.vai_tro !== 'vo_dau');
   for (const r of realRoots) visit(r);
+  // Con dâu chưa rõ chồng được chọn làm gốc riêng (xuất tổng) vẫn phải vào file.
+  for (const r of roots.filter((x) => x.vai_tro === 'vo_dau')) {
+    if (!seen.has(r.id)) { seen.add(r.id); out.push(r); }
+  }
   return {
     members: out,
     roots: realRoots,
@@ -143,6 +147,24 @@ export function collectBranchFromGeneration(members: Member[], doi: number): Bra
     .filter((m) => m.doi === doi && m.vai_tro !== 'vo_dau')
     .sort((a, b) => (a.id_bo || '').localeCompare(b.id_bo || '') || byThuTu(a, b));
   return collectBranch(members, roots);
+}
+
+/** Xuất tổng: mọi người trong app, kể cả chi chưa nối và con dâu chưa rõ chồng. */
+export function collectAllMembers(members: Member[]): BranchSelection {
+  const ids = new Set(members.map((m) => m.id));
+  const minDoi = members.length ? Math.min(...members.map((m) => m.doi)) : 1;
+  const roots = members.filter(
+    (m) =>
+      m.doi === minDoi ||
+      (m.vai_tro !== 'vo_dau' && (!m.id_bo || !ids.has(m.id_bo))) ||
+      (m.vai_tro === 'vo_dau' && !m.id_chong && (!m.id_bo || !ids.has(m.id_bo))),
+  );
+  const sel = collectBranch(members, roots);
+  if (sel.members.length < members.length) {
+    const seen = new Set(sel.members.map((m) => m.id));
+    for (const m of members) if (!seen.has(m.id)) sel.members.push(m);
+  }
+  return { ...sel, startDoi: minDoi };
 }
 
 function vaiTroLabel(m: Member): string {
@@ -596,6 +618,82 @@ function lockRelationCells(
   return sheet2;
 }
 
+
+/**
+ * Microsoft Excel kiểm thứ tự phần tử con của worksheet rất chặt (chuẩn
+ * OOXML CT_Worksheet). Hậu xử lý chèn sheetProtection/conditionalFormatting
+ * ngay sau sheetData và pageSetup trước pageMargins làm Excel báo Repairs
+ * "Replaced Part: sheet1.xml/sheet2.xml" dù XML vẫn đúng cú pháp và
+ * LibreOffice vẫn mở được. Sắp lại các phần tử cấp 1 đúng thứ tự chuẩn:
+ * ... sheetData -> sheetProtection -> mergeCells -> conditionalFormatting
+ * -> dataValidations -> printOptions -> pageMargins -> pageSetup ...
+ */
+const WORKSHEET_CHILD_ORDER = [
+  'sheetPr', 'dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData',
+  'sheetCalcPr', 'sheetProtection', 'protectedRanges', 'scenarios', 'autoFilter',
+  'sortState', 'dataConsolidate', 'customSheetViews', 'mergeCells', 'phoneticPr',
+  'conditionalFormatting', 'dataValidations', 'hyperlinks', 'printOptions',
+  'pageMargins', 'pageSetup', 'headerFooter', 'rowBreaks', 'colBreaks',
+  'customSheetProperties', 'cellWatches', 'ignoredErrors', 'smartTags', 'drawing',
+  'legacyDrawing', 'legacyDrawingHF', 'picture', 'oleObjects', 'controls',
+  'webPublishItems', 'tableParts', 'extLst',
+];
+
+function splitTopLevelElements(inner: string): { name: string; xml: string }[] {
+  const out: { name: string; xml: string }[] = [];
+  const tagRe = /<(\/?)([A-Za-z_][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+  let depth = 0;
+  let start = -1;
+  let startName = '';
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(inner))) {
+    const [, closing, name, , selfClose] = m;
+    if (depth === 0 && !closing) {
+      start = m.index;
+      startName = name;
+      if (selfClose) {
+        out.push({ name, xml: inner.slice(start, tagRe.lastIndex) });
+        start = -1;
+      } else depth = 1;
+    } else if (!closing && !selfClose) depth++;
+    else if (closing) {
+      depth--;
+      if (depth === 0 && start >= 0) {
+        out.push({ name: startName, xml: inner.slice(start, tagRe.lastIndex) });
+        start = -1;
+      }
+    }
+  }
+  return out;
+}
+
+export function normalizeWorksheetXmlOrder(xml: string): string {
+  const open = xml.match(/^(<\?xml[^>]*\?>\s*<worksheet\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*)(<\/worksheet>\s*)$/);
+  if (!open) return xml;
+  const rank = new Map(WORKSHEET_CHILD_ORDER.map((name, i) => [name, i]));
+  const children = splitTopLevelElements(open[2])
+    .map((child, i) => ({ ...child, i }))
+    .sort((a, b) => (rank.get(a.name) ?? 999) - (rank.get(b.name) ?? 999) || a.i - b.i);
+  return `${open[1]}${children.map((c) => c.xml).join('')}${open[3]}`;
+}
+
+/** CT_Font cũng có thứ tự con cố định; write-excel-file sinh family/scheme
+ *  trước color/sz nên sắp lại cho đúng chuẩn Excel. */
+const FONT_CHILD_ORDER = [
+  'name', 'charset', 'family', 'b', 'i', 'strike', 'outline', 'shadow',
+  'condense', 'extend', 'color', 'sz', 'u', 'vertAlign', 'scheme',
+];
+
+export function normalizeStylesXmlOrder(xml: string): string {
+  const rank = new Map(FONT_CHILD_ORDER.map((name, i) => [name, i]));
+  return xml.replace(/<font>([\s\S]*?)<\/font>/g, (whole, inner: string) => {
+    const children = splitTopLevelElements(inner)
+      .map((child, i) => ({ ...child, i }))
+      .sort((a, b) => (rank.get(a.name) ?? 999) - (rank.get(b.name) ?? 999) || a.i - b.i);
+    return children.length ? `<font>${children.map((c) => c.xml).join('')}</font>` : whole;
+  });
+}
+
 export function finalizeBranchWorkbook(bytes: Uint8Array, sel: BranchSelection): Uint8Array {
   const files = unzipSync(bytes);
   const capacity = branchCapacity(sel);
@@ -702,7 +800,33 @@ export function finalizeBranchWorkbook(bytes: Uint8Array, sel: BranchSelection):
   workbook = workbook.replace(/(<sheet[^>]*name="Danh_sach_chon"[^>]*)\/>/, (whole, attrs: string) =>
     attrs.includes('state=') ? whole : `${attrs} state="hidden"/>`,
   );
+  // File xuất có dữ liệu phải mở thẳng Dien_gia_pha; mở Huong_dan trước
+  // làm người dùng tưởng file trống. Tính lại công thức ngay khi mở Excel.
+  workbook = workbook.replace(/<workbookView([^>]*)\/>/, (_whole, attrs: string) =>
+    `<workbookView${/\sactiveTab="/.test(attrs) ? attrs.replace(/\sactiveTab="[^"]*"/, ' activeTab="1"') : `${attrs} activeTab="1"`}/>`,
+  );
+  workbook = workbook.includes('<calcPr')
+    ? workbook.replace(/<calcPr([^>]*)\/>/, (_whole, attrs: string) =>
+        `<calcPr${/\sfullCalcOnLoad="/.test(attrs) ? attrs.replace(/\sfullCalcOnLoad="[^"]*"/, ' fullCalcOnLoad="1"') : `${attrs} fullCalcOnLoad="1"`}/>`,
+      )
+    : workbook.replace('</workbook>', '<calcPr fullCalcOnLoad="1"/></workbook>');
   files['xl/workbook.xml'] = strToU8(workbook);
+  for (const [sheetFile, selected] of [['xl/worksheets/sheet1.xml', '0'], ['xl/worksheets/sheet2.xml', '1']] as const) {
+    let xml = strFromU8(files[sheetFile]);
+    xml = xml.replace(/<sheetView([^>]*)>/, (_whole, attrs: string) =>
+      `<sheetView${/\stabSelected="/.test(attrs) ? attrs.replace(/\stabSelected="[^"]*"/, ` tabSelected="${selected}"`) : `${attrs} tabSelected="${selected}"`}>`,
+    );
+    files[sheetFile] = strToU8(xml);
+  }
+  // Chuẩn hoá thứ tự XML đúng OOXML trước khi đóng gói, tránh Excel Repairs.
+  for (const name of Object.keys(files)) {
+    if (/^xl\/worksheets\/sheet\d+\.xml$/.test(name)) {
+      files[name] = strToU8(normalizeWorksheetXmlOrder(strFromU8(files[name])));
+    }
+  }
+  if (files['xl/styles.xml']) {
+    files['xl/styles.xml'] = strToU8(normalizeStylesXmlOrder(strFromU8(files['xl/styles.xml'])));
+  }
   return zipSync(files, { level: 6 });
 }
 
@@ -719,6 +843,7 @@ export function branchFileName(sel: BranchSelection, meta: BranchExportMeta): st
 
 /** Tải file .xlsx xuống máy (trình duyệt). */
 export async function downloadBranchExcel(members: Member[], sel: BranchSelection, meta: BranchExportMeta): Promise<string> {
+  if (!sel.members.length) throw new Error('Chưa có người nào trong phạm vi xuất, chưa tạo file trống.');
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const raw = await writeXlsxFile(buildBranchWorkbook(members, sel, meta)).toBlob();
   const bytes = finalizeBranchWorkbook(new Uint8Array(await raw.arrayBuffer()), sel);
@@ -733,6 +858,7 @@ export async function downloadBranchExcel(members: Member[], sel: BranchSelectio
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  // Điện thoại cần thời gian nhận file; thu hồi ngay có thể làm file tải về trống.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return fileName;
 }

@@ -18,6 +18,7 @@ import {
   branchGuideLines,
   branchRowValues,
   buildBranchWorkbook,
+  collectAllMembers,
   collectBranchFromGeneration,
   collectBranchFromPerson,
   finalizeBranchWorkbook,
@@ -119,6 +120,8 @@ if (existsSync(backup385)) {
   roundTrip('385 nhánh D2_001 (có con dâu chưa rõ chồng)', all385, withDau);
   roundTrip('385 theo đời 6', all385, collectBranchFromGeneration(all385, 6));
   roundTrip('385 toàn họ đời 1', all385, collectBranchFromGeneration(all385, 1));
+  check(collectAllMembers(all385).members.length === 385, 'xuất tổng phải đủ 385 người');
+  roundTrip('385 xuất tổng', all385, collectAllMembers(all385));
 } else {
   console.log('Bỏ qua phần 385: không thấy file sao lưu 14/12 trên máy này');
 }
@@ -167,6 +170,22 @@ check(sheet2Xml.includes('Giới tính lệch Vai trò') && sheet2Xml.includes('
 check(!sheet2Xml.includes('sqref="D'), 'Giới tính còn dropdown sửa tay');
 check(sheet2Xml.includes('<f>IF(B'), 'thiếu công thức xanh form mới');
 check(sheet1Xml.includes('orientation="portrait"') && sheet1Xml.includes('fitToPage="1"'), 'Huong_dan chưa A4 dọc');
+check(workbookXml.includes('activeTab="1"') && workbookXml.includes('fullCalcOnLoad="1"'), 'file xuất chưa mở thẳng Dien_gia_pha/tính lại công thức');
+check(sheet1Xml.includes('tabSelected="0"') && sheet2Xml.includes('tabSelected="1"'), 'sheet dữ liệu chưa được chọn khi mở file');
+// Microsoft Excel Repairs nếu thứ tự phần tử worksheet sai chuẩn OOXML:
+// mergeCells phải trước conditionalFormatting/dataValidations,
+// pageMargins phải trước pageSetup (lỗi anh chụp 19/12 sheet1/sheet2).
+check(
+  sheet2Xml.indexOf('<sheetProtection') < sheet2Xml.indexOf('<mergeCells') &&
+    sheet2Xml.indexOf('<mergeCells') < sheet2Xml.indexOf('<conditionalFormatting') &&
+    sheet2Xml.indexOf('<conditionalFormatting') < sheet2Xml.indexOf('<dataValidations'),
+  'thứ tự XML sheet2 sai chuẩn Excel (protection/merge/conditional/validations)',
+);
+check(
+  sheet1Xml.indexOf('<mergeCells') < sheet1Xml.indexOf('<pageMargins') &&
+    sheet1Xml.indexOf('<pageMargins') < sheet1Xml.indexOf('<pageSetup'),
+  'thứ tự XML sheet1 sai chuẩn Excel (merge/margins/setup)',
+);
 console.log(`File thật ${outPath}: ${sel.members.length} người, nhập lại ${rFile.added.length}, lỗi ${rFile.errors.length}`);
 
 // Đồng bộ form mới ở cả 3 nơi anh dặn 19/12: Bảng Excel nhanh (tab nối
@@ -184,6 +203,8 @@ console.log(`File thật ${outPath}: ${sel.members.length} người, nhập lạ
   check(tab.includes('dirtyEdits[m.id]'), 'xuất Bảng Excel nhanh phải gồm dòng đang sửa chưa lưu');
   check(tab.includes('href={EXCEL_TEMPLATE_URL}'), 'Bảng Excel nhanh thiếu Tải file mẫu mới');
   check(modal.includes('downloadBranchExcel(members, branchSel'), 'Xuất nhập chưa xuất form mới chung');
+  check(modal.includes('Theo chi') && modal.includes('collectBranchFromPerson(members, branchRootId)') && modal.includes('Chọn người đầu chi'), 'Xuất nhập thiếu xuất theo chi chọn người đầu chi');
+  check(modal.includes('collectAllMembers(members)'), 'Xuất tổng chưa lấy mọi người kể cả chi chưa nối');
   check(modal.includes('href={EXCEL_TEMPLATE_URL}'), 'Xuất nhập thiếu Tải file mẫu mới');
   check(guide.includes('Đời bắt đầu nhánh') && !guide.includes('số thứ tự (STT)'), 'hướng dẫn trong app còn form STT cũ');
 }
