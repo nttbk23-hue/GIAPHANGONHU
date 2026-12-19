@@ -53,6 +53,7 @@ const HEADER_YELLOW = '#FFD966';
 const HEADER_GREEN = '#A9D08E';
 const CELL_YELLOW = '#FFF2CC';
 const CELL_GREEN = '#E2EFDA';
+const CELL_RED_LOCKED = '#F8696B';
 
 export interface BranchSelection {
   /** Người trong nhánh, thứ tự: người đầu nhánh → vợ → con cháu (DFS). */
@@ -229,9 +230,10 @@ export function branchGuideLines(members: Member[], sel: BranchSelection, meta: 
     `Đời bắt đầu nhánh: ${sel.startDoi} · Số người trong file: ${sel.members.length} · Ngày xuất: ${date}`,
     ...rootLines,
     '',
-    '🟨 VÀNG: điền tay / bấm chọn.  🟩 XANH: công thức tự nhảy — không gõ, không sửa (ID, Đời, Tên bố, Tên mẹ, Tên chồng, Kiểm tra).',
+    '🟨 VÀNG: điền tay / bấm chọn.  🟩 XANH: công thức tự nhảy — không gõ, không sửa (ID, Tên bố, Tên mẹ, Tên chồng, Kiểm tra).  🟥 ĐỎ: ô đã khóa, không điền, không bấm chọn.',
+    'Chọn Vai trò trước: ô ID bố/mẹ/chồng không thuộc vai trò đó tự đỏ và khóa; ô thuộc vai trò mở vàng để bấm chọn. Cụ Tổ đỏ cả ID bố/mẹ/chồng; Vợ/con dâu đỏ ID bố/mẹ; Con trai/con gái đỏ ID chồng.',
     `1) Ô B1 sheet Dien_gia_pha là Đời bắt đầu nhánh (${sel.startDoi}). Trưởng họ điền 1; trưởng chi điền đời đầu chi và ID bố/mẹ ở cây tổng đời trước vào dòng đầu chi để nối nhánh.`,
-    '2) Bấm chọn ID bố/mẹ/chồng ở cột vàng; tên bên cạnh tự hiện. Sheet Danh_sach_chon đã ẩn và tự cập nhật, không cần mở/sửa.',
+    '2) Chọn Vai trò xong mới bấm chọn ID bố/mẹ/chồng ở ô vàng còn mở; ô đỏ đã khóa theo vai trò, không chọn/gán được. Tên bên cạnh tự hiện. Sheet Danh_sach_chon đã ẩn và tự cập nhật, không cần mở/sửa.',
     '',
     'CÁCH NHẬP LẠI VÀO APP',
     'Admin → Xuất / Nhập → mục "Nhập gia phả từ Excel mẫu đơn giản" → Chọn file Excel đã điền. App chỉ THÊM người mới, xem lại ở màn hình So sánh trước khi lưu.',
@@ -268,9 +270,9 @@ function headerCell(title: string, col: number): Cell {
   };
 }
 
-function dataCell(value: string | number, col: number): Cell {
+function dataCell(value: string | number, col: number, backgroundColor?: string): Cell {
   const style = {
-    backgroundColor: GREEN_COLS.has(col) ? CELL_GREEN : CELL_YELLOW,
+    backgroundColor: backgroundColor ?? (GREEN_COLS.has(col) ? CELL_GREEN : CELL_YELLOW),
     align: col === 1 || col === 7 || col === 9 || col === 11 || col === 15 ? ('left' as const) : ('center' as const),
     wrap: col === 15,
     ...bordered,
@@ -279,11 +281,11 @@ function dataCell(value: string | number, col: number): Cell {
   return { value, type: String, format: '@', ...style };
 }
 
-function formulaCell(formula: string, col: number): Cell {
+function formulaCell(formula: string, col: number, backgroundColor = CELL_GREEN): Cell {
   return {
     value: formula.replace(/^=/, ''),
     type: 'Formula',
-    backgroundColor: CELL_GREEN,
+    backgroundColor,
     align: col === 7 || col === 9 || col === 11 || col === 16 ? 'left' : 'center',
     wrap: col === 16,
     ...bordered,
@@ -315,19 +317,24 @@ export function buildBranchWorkbook(members: Member[], sel: BranchSelection, met
   const dataRows: Cell[][] = sel.members.map((m, i) => {
     const row = FIRST + i;
     const values = branchRowValues(m, inBranch);
+    const role = vaiTroLabel(m);
+    const boMeMo = role === 'Con trai' || role === 'Con gái';
+    const chongMo = role === 'Vợ';
+    const redCols = new Set<number>([...(boMeMo ? [] : [6, 7, 8, 9]), ...(chongMo ? [] : [10, 11])]);
     return values.map((v, c) => {
+      const bg = redCols.has(c) ? CELL_RED_LOCKED : undefined;
       // Vợ/con dâu không có chồng trong file (chưa rõ chồng hoặc chồng
       // ngoài nhánh): Bố/Mẹ/Chồng để trống nên công thức không suy được
       // đời — ghi sẵn số đời thật, Excel tính lại không làm mất đời.
       if (c === 4 && m.vai_tro === 'vo_dau' && !(m.id_chong && inBranch.has(m.id_chong))) {
-        return dataCell(m.doi, c);
+        return dataCell(m.doi, c, bg);
       }
       if (c === 4) return formulaCell(doiFormula(row), c);
-      if (c === 7) return formulaCell(nameFormula(row, 'G'), c);
-      if (c === 9) return formulaCell(nameFormula(row, 'I'), c);
-      if (c === 11) return formulaCell(nameFormula(row, 'K'), c);
+      if (c === 7) return formulaCell(nameFormula(row, 'G'), c, bg);
+      if (c === 9) return formulaCell(nameFormula(row, 'I'), c, bg);
+      if (c === 11) return formulaCell(nameFormula(row, 'K'), c, bg);
       if (c === 16) return formulaCell(checkFormula(row, end), c);
-      return dataCell(v, c);
+      return dataCell(v, c, bg);
     });
   });
   for (let i = sel.members.length; i < capacity; i++) {
@@ -374,7 +381,7 @@ export function buildBranchWorkbook(members: Member[], sel: BranchSelection, met
     } satisfies Cell,
   ]);
   const pickRows: Cell[][] = [
-    ['ID bố (tự cập nhật)', 'ID mẹ (tự cập nhật)', 'ID chồng (tự cập nhật)'].map((t) => ({
+    ['ID bố (tự cập nhật)', 'ID mẹ (tự cập nhật)', 'ID chồng (tự cập nhật)', ''].map((t) => ({
       value: t,
       type: String,
       fontWeight: 'bold' as const,
@@ -388,6 +395,7 @@ export function buildBranchWorkbook(members: Member[], sel: BranchSelection, met
       formulaCell(`=IF(AND(Dien_gia_pha!A${row}<>"",Dien_gia_pha!D${row}="Nam",Dien_gia_pha!C${row}<>"Vợ"),Dien_gia_pha!A${row},"")`, 0),
       formulaCell(`=IF(AND(Dien_gia_pha!A${row}<>"",Dien_gia_pha!D${row}="Nữ"),Dien_gia_pha!A${row},"")`, 1),
       formulaCell(`=IF(AND(Dien_gia_pha!A${row}<>"",Dien_gia_pha!D${row}="Nam",Dien_gia_pha!C${row}<>"Vợ"),Dien_gia_pha!A${row},"")`, 2),
+      dataCell('', 3),
     ]);
   }
   return [
@@ -403,7 +411,7 @@ export function buildBranchWorkbook(members: Member[], sel: BranchSelection, met
       columns: BRANCH_COLUMN_WIDTHS.map((width) => ({ width })),
       stickyRowsCount: 3,
     },
-    { sheet: PICK_SHEET, data: pickRows, columns: [{ width: 18 }, { width: 18 }, { width: 18 }] },
+    { sheet: PICK_SHEET, data: pickRows, columns: [{ width: 18 }, { width: 18 }, { width: 18 }, { width: 2 }] },
   ];
 }
 
@@ -416,6 +424,123 @@ function xmlEscape(v: string): string {
  * Hậu xử lý XML trong .xlsx: thêm validation, ẩn Danh_sach_chon, A4 dọc cho
  * Huong_dan và cached value để app nhập lại ngay cả khi chưa mở Excel tính lại.
  */
+
+/** Khóa ô theo vai trò trong XML: ô đỏ khóa hẳn (người đã có), dòng trống
+ *  dùng dropdown phụ thuộc Vai trò + tô đỏ tự động (conditional formatting)
+ *  nên đổi Vai trò là ô ID bố/mẹ/chồng tự khóa đỏ / mở vàng tương ứng. */
+function lockRelationCells(
+  files: Record<string, Uint8Array>,
+  sheet2: string,
+  sel: BranchSelection,
+  capacity: number,
+  end: number,
+): string {
+  // --- styles: thêm fill đỏ, dxf tô đỏ tự động, clone xf khóa/mở ---
+  let styles = strFromU8(files['xl/styles.xml']);
+  const fillsMatch = styles.match(/<fills count="(\d+)">([\s\S]*?)<\/fills>/);
+  let redFillId = -1;
+  if (fillsMatch) {
+    redFillId = Number(fillsMatch[1]);
+    styles = styles.replace(
+      fillsMatch[0],
+      `<fills count="${redFillId + 1}">${fillsMatch[2]}<fill><patternFill patternType="solid"><fgColor rgb="FFF8696B"/><bgColor rgb="FFF8696B"/></patternFill></fill></fills>`,
+    );
+  }
+  if (!styles.includes('<dxfs')) {
+    styles = styles.replace(
+      '</styleSheet>',
+      '<dxfs count="1"><dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFF8696B"/></patternFill></fill></dxf></dxfs></styleSheet>',
+    );
+  }
+  const xfsMatch = styles.match(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/);
+  const xfList: string[] = [];
+  if (xfsMatch) {
+    const re = /<xf\b[^>]*(?:\/>|>[\s\S]*?<\/xf>)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(xfsMatch[2]))) xfList.push(m[0]);
+  }
+  const cloneCache = new Map<string, number>();
+  const cloneXf = (orig: number, locked: boolean, red: boolean): number => {
+    const key = `${orig}|${locked ? 1 : 0}|${red ? 1 : 0}`;
+    if (cloneCache.has(key)) return cloneCache.get(key)!;
+    let xf = xfList[orig] ?? '<xf/>';
+    const selfClose = xf.endsWith('/>');
+    let attrs = xf.replace(/^<xf/, '').replace(/\/?>$/, '');
+    let inner = '';
+    if (!selfClose) {
+      const innerMatch = xf.match(/^<xf[^>]*>([\s\S]*)<\/xf>$/);
+      inner = innerMatch ? innerMatch[1] : '';
+      attrs = xf.slice(3, xf.indexOf('>'));
+    }
+    const setAttr = (name: string, value: string) => {
+      attrs = new RegExp(`\\s${name}="[^"]*"`).test(attrs)
+        ? attrs.replace(new RegExp(`\\s${name}="[^"]*"`), ` ${name}="${value}"`)
+        : `${attrs} ${name}="${value}"`;
+    };
+    if (red && redFillId >= 0) {
+      setAttr('fillId', String(redFillId));
+      setAttr('applyFill', '1');
+    }
+    setAttr('applyProtection', '1');
+    inner = inner.replace(/<protection[^>]*\/>/, '');
+    inner += `<protection locked="${locked ? '1' : '0'}"/>`;
+    const idx = xfList.length;
+    xfList.push(`<xf${attrs}>${inner}</xf>`);
+    cloneCache.set(key, idx);
+    return idx;
+  };
+
+  const roleOf = (i: number) => (i < sel.members.length ? vaiTroLabel(sel.members[i]) : '');
+  const isLockedRed = (col: string, row: number): boolean => {
+    const i = row - FIRST;
+    if (i < 0 || i >= sel.members.length) return false;
+    const role = roleOf(i);
+    const boMeMo = role === 'Con trai' || role === 'Con gái';
+    const chongMo = role === 'Vợ';
+    if (['G', 'H', 'I', 'J'].includes(col)) return !boMeMo;
+    if (['K', 'L'].includes(col)) return !chongMo;
+    return false;
+  };
+  const unlockCols = new Set(['B', 'C', 'D', 'E', 'F', 'M', 'N', 'O', 'P']);
+  sheet2 = sheet2.replace(
+    /<c r="([A-Z]+)(\d+)"([^>]*?)(\/>|>([\s\S]*?)<\/c>)/g,
+    (whole, col: string, rowStr: string, attrs: string, tail: string) => {
+      const row = Number(rowStr);
+      let locked = true;
+      if (row === 1) locked = col !== 'B';
+      else if (row >= FIRST && row <= end) {
+        if (unlockCols.has(col)) locked = false;
+        else if (['G', 'I', 'K'].includes(col)) locked = isLockedRed(col, row);
+      }
+      const red = row >= FIRST && row <= end && isLockedRed(col, row);
+      const sMatch = attrs.match(/\ss="(\d+)"/);
+      const orig = sMatch ? Number(sMatch[1]) : 0;
+      const next = cloneXf(orig, locked, red);
+      const nextAttrs = sMatch ? attrs.replace(/\ss="\d+"/, ` s="${next}"`) : `${attrs} s="${next}"`;
+      return `<c r="${col}${row}"${nextAttrs}${tail}`;
+    },
+  );
+  if (xfsMatch) {
+    styles = styles.replace(
+      /<cellXfs count="\d+">[\s\S]*?<\/cellXfs>/,
+      `<cellXfs count="${xfList.length}">${xfList.join('')}</cellXfs>`,
+    );
+  }
+  files['xl/styles.xml'] = strToU8(styles);
+
+  // --- conditional formatting: đổi Vai trò là ô quan hệ tự đỏ ---
+  const boMeFormula = `NOT(OR($C${FIRST}="Con trai",$C${FIRST}="Con gái"))`;
+  const chongFormula = `$C${FIRST}<>"Vợ"`;
+  const cf =
+    `<conditionalFormatting sqref="G${FIRST}:H${end}"><cfRule type="expression" priority="1" dxfId="0"><formula>${xmlEscape(boMeFormula)}</formula></cfRule></conditionalFormatting>` +
+    `<conditionalFormatting sqref="I${FIRST}:J${end}"><cfRule type="expression" priority="2" dxfId="0"><formula>${xmlEscape(boMeFormula)}</formula></cfRule></conditionalFormatting>` +
+    `<conditionalFormatting sqref="K${FIRST}:L${end}"><cfRule type="expression" priority="3" dxfId="0"><formula>${xmlEscape(chongFormula)}</formula></cfRule></conditionalFormatting>`;
+  const protection =
+    '<sheetProtection sheet="1" objects="1" scenarios="1" selectLockedCells="1" formatCells="1" formatColumns="1" formatRows="1" insertRows="1" deleteRows="1" sort="1" autoFilter="1" pivotTables="1"/>';
+  sheet2 = sheet2.replace('</sheetData>', `</sheetData>${protection}${cf}`);
+  return sheet2;
+}
+
 export function finalizeBranchWorkbook(bytes: Uint8Array, sel: BranchSelection): Uint8Array {
   const files = unzipSync(bytes);
   const capacity = branchCapacity(sel);
@@ -446,14 +571,33 @@ export function finalizeBranchWorkbook(bytes: Uint8Array, sel: BranchSelection):
 
   let sheet2 = strFromU8(files['xl/worksheets/sheet2.xml']);
   sheet2 = patchFormulaCached(sheet2, cached);
-  const validations =
-    `<dataValidations count="5">` +
-    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="C${FIRST}:C${end}"><formula1>"Cụ Tổ,Con trai,Con gái,Vợ,Con dâu chưa rõ chồng"</formula1></dataValidation>` +
-    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="D${FIRST}:D${end}"><formula1>"Nam,Nữ"</formula1></dataValidation>` +
-    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="G${FIRST}:G${end}"><formula1>Danh_sach_chon!$A$2:$A$${capacity + 1}</formula1></dataValidation>` +
-    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="I${FIRST}:I${end}"><formula1>Danh_sach_chon!$B$2:$B$${capacity + 1}</formula1></dataValidation>` +
-    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="K${FIRST}:K${end}"><formula1>Danh_sach_chon!$C$2:$C$${capacity + 1}</formula1></dataValidation>` +
-    `</dataValidations>`;
+  sheet2 = lockRelationCells(files, sheet2, sel, capacity, end);
+  // Dropdown phụ thuộc Vai trò: ô không thuộc vai trò nhận danh sách rỗng
+  // (DS_Rong) + lỗi Stop nên không chọn/gán được; ô thuộc vai trò mở vàng.
+  const dvParts: string[] = [
+    `<dataValidation type="list" allowBlank="1" showDropDown="0" showErrorMessage="1" errorStyle="stop" errorTitle="Chọn Vai trò" sqref="C${FIRST}:C${end}"><formula1>"Cụ Tổ,Con trai,Con gái,Vợ,Con dâu chưa rõ chồng"</formula1></dataValidation>`,
+    `<dataValidation type="list" allowBlank="1" showDropDown="0" showErrorMessage="1" errorStyle="stop" errorTitle="Chọn Giới tính" sqref="D${FIRST}:D${end}"><formula1>"Nam,Nữ"</formula1></dataValidation>`,
+  ];
+  for (let row = FIRST; row <= end; row++) {
+    const i = row - FIRST;
+    const role = i < sel.members.length ? vaiTroLabel(sel.members[i]) : '';
+    const boMeMo = role === 'Con trai' || role === 'Con gái';
+    const chongMo = role === 'Vợ';
+    const known = i < sel.members.length;
+    const err = 'errorTitle="Ô đỏ đã khóa" error="Ô này không thuộc Vai trò đã chọn nên đã khóa đỏ. Chỉ điền ô vàng còn mở."';
+    if (!known || boMeMo) {
+      dvParts.push(
+        `<dataValidation type="list" allowBlank="1" showDropDown="0" showErrorMessage="1" errorStyle="stop" ${err} sqref="G${row}"><formula1>INDIRECT(IF(OR($C${row}="Con trai",$C${row}="Con gái"),"DS_Bo","DS_Rong"))</formula1></dataValidation>`,
+        `<dataValidation type="list" allowBlank="1" showDropDown="0" showErrorMessage="1" errorStyle="stop" ${err} sqref="I${row}"><formula1>INDIRECT(IF(OR($C${row}="Con trai",$C${row}="Con gái"),"DS_Me","DS_Rong"))</formula1></dataValidation>`,
+      );
+    }
+    if (!known || chongMo) {
+      dvParts.push(
+        `<dataValidation type="list" allowBlank="1" showDropDown="0" showErrorMessage="1" errorStyle="stop" ${err} sqref="K${row}"><formula1>INDIRECT(IF($C${row}="Vợ","DS_Chong","DS_Rong"))</formula1></dataValidation>`,
+      );
+    }
+  }
+  const validations = `<dataValidations count="${dvParts.length}">${dvParts.join('')}</dataValidations>`;
   sheet2 = sheet2.includes('<pageMargins')
     ? sheet2.replace('<pageMargins', `${validations}<pageMargins`)
     : sheet2.replace('</worksheet>', `${validations}</worksheet>`);
@@ -482,7 +626,24 @@ export function finalizeBranchWorkbook(bytes: Uint8Array, sel: BranchSelection):
   }
   files['xl/worksheets/sheet1.xml'] = strToU8(guideXml);
 
+  for (const sheetFile of ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet3.xml']) {
+    let xml = strFromU8(files[sheetFile]);
+    if (!xml.includes('<sheetProtection')) {
+      xml = xml.replace('</sheetData>', '</sheetData><sheetProtection sheet="1" objects="1" scenarios="1" formatCells="1" formatColumns="1" formatRows="1" insertRows="1" deleteRows="1" sort="1" autoFilter="1" pivotTables="1"/>');
+      files[sheetFile] = strToU8(xml);
+    }
+  }
   let workbook = strFromU8(files['xl/workbook.xml']);
+  const definedNames =
+    `<definedNames>` +
+    `<definedName name="DS_Bo">Danh_sach_chon!$A$2:$A$${capacity + 1}</definedName>` +
+    `<definedName name="DS_Me">Danh_sach_chon!$B$2:$B$${capacity + 1}</definedName>` +
+    `<definedName name="DS_Chong">Danh_sach_chon!$C$2:$C$${capacity + 1}</definedName>` +
+    `<definedName name="DS_Rong">Danh_sach_chon!$D$2</definedName>` +
+    `</definedNames>`;
+  workbook = workbook.includes('<definedNames/>')
+    ? workbook.replace('<definedNames/>', definedNames)
+    : workbook.replace('</sheets>', `</sheets>${definedNames}`);
   workbook = workbook.replace(/(<sheet[^>]*name="Danh_sach_chon"[^>]*)\/>/, (whole, attrs: string) =>
     attrs.includes('state=') ? whole : `${attrs} state="hidden"/>`,
   );

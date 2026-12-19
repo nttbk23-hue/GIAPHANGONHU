@@ -1045,8 +1045,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           );
                         }
 
-                        // Quan hệ không áp dụng thì để trống hẳn, không
-                        // hiện chữ "Chưa nối/Chưa gán" gây confuse:
+                        // Quan hệ không thuộc vai trò: ô đỏ khóa hẳn,
+                        // không bấm chọn/gán được, không hiện chữ
+                        // "Chưa nối/Chưa gán" gây confuse:
                         // vợ/con dâu không Bố/Mẹ (mẹ đẻ ở ngoại), Cụ Tổ
                         // đời 1 không Bố/Mẹ/Chồng, con trai/con gái không
                         // Chồng trong gia phả nhà nội.
@@ -1054,7 +1055,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           (col === 'id_bo' && (merged.vai_tro === 'vo_dau' || Number(merged.doi) <= 1)) ||
                           (col === 'id_chong' && merged.vai_tro !== 'vo_dau')
                         ) {
-                          return <td key={col} className="p-0.5 border-r border-stone-200" />;
+                          return <td key={col} aria-disabled="true" title="Ô đỏ đã khóa theo vai trò — không điền" className="p-0.5 border-r border-stone-200 bg-[#F8696B]" />;
                         }
                         if (col === 'id_bo' || col === 'id_chong') {
                           // Lệnh 013: chọn theo dòng dõi thay cho danh sách "[Đời N] Tên".
@@ -1078,8 +1079,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                         }
 
                         if (col === 'id_me' && (merged.vai_tro === 'vo_dau' || Number(merged.doi) <= 1)) {
-                          // Vợ/con dâu và Cụ Tổ không nối mẹ: ô để trống.
-                          return <td key={col} className="p-0.5 border-r border-stone-200" />;
+                          // Vợ/con dâu và Cụ Tổ không nối mẹ: ô đỏ khóa.
+                          return <td key={col} aria-disabled="true" title="Ô đỏ đã khóa theo vai trò — không điền" className="p-0.5 border-r border-stone-200 bg-[#F8696B]" />;
                         }
                         if (col === 'id_me') {
                           const rowFather = merged.id_bo ? byId.get(merged.id_bo) : undefined;

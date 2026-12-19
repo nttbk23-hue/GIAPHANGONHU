@@ -1,5 +1,6 @@
 // Xuất Excel theo chi/nhánh (mẫu đơn giản) -> nhập ngược parseGiaPhaRows.
-// Kiểm trên họ Mẫu (data/gia-pha-mau.csv).
+// Kiểm: họ Mẫu (data/gia-pha-mau.csv) + họ Nguyễn 385 người nếu có file
+// sao lưu 14/12 trên máy này (không có thì bỏ qua phần 385, vẫn PASS mẫu).
 // Ghi file .xlsx thật ra thư mục tạm rồi đọc lại bằng read-excel-file.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,8 +96,32 @@ roundTrip('Mẫu theo người đời 2', mau, collectBranchFromPerson(mau, mauR
 roundTrip('Mẫu theo đời 3', mau, collectBranchFromGeneration(mau, 3));
 roundTrip('Mẫu toàn họ đời 1', mau, collectBranchFromGeneration(mau, 1));
 
+// --- Họ Nguyễn 385 (nếu có sao lưu trên máy) ---
+const backup385 =
+  '/home/hatch/workspace/goals/nguyen-family-genealogy-digitization/hidden_files/backup-2026-12-14/gia-pha-ho-nguyen-backup-2026-12-14/members.json';
 let sel385: BranchSelection | null = null;
 let all385: Member[] = [];
+if (existsSync(backup385)) {
+  all385 = JSON.parse(readFileSync(backup385, 'utf8')) as Member[];
+  check(all385.length === 385, `sao lưu 385 có ${all385.length} người`);
+  // Nhánh đời 5 đông nhất + nhánh chứa con dâu chưa rõ chồng D3_010.
+  const doi5 = all385.filter((m) => m.doi === 5 && m.vai_tro === 'xuat_dinh');
+  const biggest = doi5
+    .map((m) => collectBranchFromPerson(all385, m.id))
+    .sort((a, b) => b.members.length - a.members.length)[0];
+  sel385 = biggest;
+  roundTrip(`385 nhánh đời 5 lớn nhất (${biggest.roots[0].ho_ten})`, all385, biggest);
+  const withDau = collectBranchFromPerson(all385, 'D2_001');
+  check(
+    withDau.members.some((m) => m.id === 'D3_010' && m.vai_tro === 'vo_dau' && !m.id_chong),
+    '385: nhánh D2_001 thiếu con dâu chưa rõ chồng D3_010',
+  );
+  roundTrip('385 nhánh D2_001 (có con dâu chưa rõ chồng)', all385, withDau);
+  roundTrip('385 theo đời 6', all385, collectBranchFromGeneration(all385, 6));
+  roundTrip('385 toàn họ đời 1', all385, collectBranchFromGeneration(all385, 1));
+} else {
+  console.log('Bỏ qua phần 385: không thấy file sao lưu 14/12 trên máy này');
+}
 
 // --- File .xlsx thật: ghi ra rồi đọc lại ---
 const sel = sel385 ?? collectBranchFromPerson(mau, mauRoot.id);
@@ -131,8 +156,12 @@ const workbookXml = strFromU8(zip['xl/workbook.xml']);
 const sheet2Xml = strFromU8(zip['xl/worksheets/sheet2.xml']);
 const sheet1Xml = strFromU8(zip['xl/worksheets/sheet1.xml']);
 check(/name="Danh_sach_chon"[^>]*state="hidden"/.test(workbookXml), 'Danh_sach_chon chưa ẩn');
-check((sheet2Xml.match(/<dataValidation /g) ?? []).length === 5, 'thiếu 5 dropdown form mới');
-check(sheet2Xml.includes('Danh_sach_chon!$A$2:$A$') && sheet2Xml.includes('Cụ Tổ,Con trai,Con gái,Vợ,Con dâu chưa rõ chồng'), 'dropdown ID/vai trò sai');
+check((sheet2Xml.match(/<dataValidation /g) ?? []).length > 100, 'thiếu dropdown theo vai trò từng dòng');
+check(sheet2Xml.includes('INDIRECT(IF(OR($C') && sheet2Xml.includes('DS_Rong') && sheet2Xml.includes('Cụ Tổ,Con trai,Con gái,Vợ,Con dâu chưa rõ chồng'), 'dropdown ID theo vai trò sai');
+check(sheet2Xml.includes('<sheetProtection') && sheet2Xml.includes('<conditionalFormatting'), 'thiếu khóa sheet/tô đỏ tự động theo vai trò');
+check(workbookXml.includes('name="DS_Bo"') && workbookXml.includes('name="DS_Chong"') && workbookXml.includes('name="DS_Rong"'), 'thiếu defined name danh sách chọn theo vai trò');
+check(strFromU8(zip['xl/styles.xml']).includes('FFF8696B'), 'thiếu fill đỏ ô khóa');
+check(guide.includes('ĐỎ: ô đã khóa') && guide.includes('Chọn Vai trò trước'), 'Huong_dan thiếu giải thích ô đỏ khóa');
 check(sheet2Xml.includes('<f>IF(B'), 'thiếu công thức xanh form mới');
 check(sheet1Xml.includes('orientation="portrait"') && sheet1Xml.includes('fitToPage="1"'), 'Huong_dan chưa A4 dọc');
 console.log(`File thật ${outPath}: ${sel.members.length} người, nhập lại ${rFile.added.length}, lỗi ${rFile.errors.length}`);
@@ -141,8 +170,10 @@ console.log(`File thật ${outPath}: ${sel.members.length} người, nhập lạ
 // nhánh) + Xuất nhập file dữ liệu + xuất chi/đời dùng chung
 // downloadBranchExcel/collectBranchFromGeneration và file mẫu mới nhất.
 {
-  const tab = readFileSync('src/components/admin/AdminBranchEditorTab.tsx', 'utf8');
-  const modal = readFileSync('src/components/modals/AuthAndBackupModal.tsx', 'utf8');
+  const tabPath = existsSync('src/components/AdminBranchEditorTab.tsx') ? 'src/components/AdminBranchEditorTab.tsx' : 'src/components/admin/AdminBranchEditorTab.tsx';
+  const tab = readFileSync(tabPath, 'utf8');
+  const modalPath = existsSync('src/components/AuthAndBackupModal.tsx') ? 'src/components/AuthAndBackupModal.tsx' : 'src/components/modals/AuthAndBackupModal.tsx';
+  const modal = readFileSync(modalPath, 'utf8');
   const guide = readFileSync('src/content/huongDan.ts', 'utf8');
   check(tab.includes('Xuất Excel form mới'), 'Bảng Excel nhanh thiếu nút xuất form mới');
   check(tab.includes('downloadBranchExcel(merged, sel'), 'Bảng Excel nhanh chưa xuất bằng form mới chung');
@@ -156,10 +187,12 @@ console.log(`File thật ${outPath}: ${sel.members.length} người, nhập lạ
 
 // Vợ/con dâu: Bố/Mẹ để trống, không chữ chưa gán (anh dặn 19/12).
 {
-  const tab = readFileSync('src/components/admin/AdminBranchEditorTab.tsx', 'utf8');
+  const tabPath = existsSync('src/components/AdminBranchEditorTab.tsx') ? 'src/components/AdminBranchEditorTab.tsx' : 'src/components/admin/AdminBranchEditorTab.tsx';
+  const tab = readFileSync(tabPath, 'utf8');
   check(tab.includes("col === 'id_me' && (merged.vai_tro === 'vo_dau' || Number(merged.doi) <= 1)"), 'Bảng Excel nhanh: ô Mẹ của vợ/con dâu/Cụ Tổ chưa để trống');
   check(tab.includes("col === 'id_bo' && (merged.vai_tro === 'vo_dau' || Number(merged.doi) <= 1)"), 'Bảng Excel nhanh: ô Bố của con dâu/Cụ Tổ chưa để trống');
   check(tab.includes("col === 'id_chong' && merged.vai_tro !== 'vo_dau'"), 'Bảng Excel nhanh: ô Chồng của con trai/con gái/Cụ Tổ chưa để trống');
+  check(tab.includes('bg-[#F8696B]') && tab.includes('Ô đỏ đã khóa theo vai trò'), 'Bảng Excel nhanh: ô quan hệ không thuộc vai trò chưa đỏ khóa');
   check(!tab.includes('-- Chưa nối --') && !tab.includes('-- Chưa gán mẹ --'), 'Bảng Excel nhanh: còn chữ Chưa nối/Chưa gán mẹ');
   const base = {
     gioi_tinh: 'Nu', doi: 3, id_bo: 'NEO', id_chong: '', thu_tu: 1, trang_thai: 'con_song',

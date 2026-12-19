@@ -1,5 +1,9 @@
 # Nhật ký cập nhật
 
+## v1.2.1 — 19/12/2026
+- Excel chống nhầm theo Vai trò: chọn Cụ Tổ/Vợ/Con trai/Con gái/Con dâu chưa rõ chồng thì ô ID bố/mẹ/chồng không thuộc vai trò tự đỏ và khóa, không bấm chọn/gán được; ô thuộc vai trò mở vàng. Áp dụng file xuất Excel, Bảng Excel nhanh và tab Huong_dan.
+- Nâng cấp từ v1.2.0: sao lưu trước, không migration mới, deploy lại, dữ liệu/xác nhận/custom giữ nguyên.
+
 ## v1.2.0 — 19/12/2026
 - Nối chi đơn giản: đầu chi chưa nối, chọn bố/mẹ, xem trước, hoàn tác, cảnh báo trùng; người xác nhận ngay trong panel nối.
 - Nhập Excel mẫu vàng/xanh (Đời bắt đầu nhánh), xuất Excel theo chi/đời và tổng gia phả; màn Xuất nhập file dữ liệu gọn, Excel trên 5MB lưu CSV.
