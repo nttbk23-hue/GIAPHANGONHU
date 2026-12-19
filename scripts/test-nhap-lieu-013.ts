@@ -28,11 +28,29 @@ const HEAD = ['STT *', 'Họ và tên *', 'Giới tính *', 'Đời', 'Bố (STT
 
 // 1. File mẫu thật: trang ViDu nhập vào cây trống.
 const sheets = await readXlsxFile(readFileSync('public/mau/mau-nhap-gia-pha.xlsx'));
-check('file mẫu có 3 trang', sheets.map((s: { sheet: string }) => s.sheet), ['NhapGiaPha', 'HuongDan', 'ViDu']);
-const vidu = sheets.find((s: { sheet: string }) => s.sheet === 'ViDu').data;
+check('file mẫu mới có 3 trang', sheets.map((s: { sheet: string }) => s.sheet), ['Huong_dan', 'Dien_gia_pha', 'Danh_sach_chon']);
+const mauMoi = sheets.find((s: { sheet: string }) => s.sheet === 'Dien_gia_pha').data;
+check('file mẫu mới có Đời bắt đầu nhánh B1=1', [mauMoi[0]?.[0], mauMoi[0]?.[1]], ['Đời bắt đầu nhánh', 1]);
+const rMauMoi = parseGiaPhaRows(mauMoi, []);
+check('file mẫu mới: không lỗi đỏ', rMauMoi.errors.map(formatIssue), []);
+check('file mẫu mới: thêm 9 người ví dụ', rMauMoi.added.length, 9);
+// Parser STT cũ vẫn phải đọc được file người dùng cũ.
+const vidu = [
+  ['STT *', 'Họ và tên *', 'Giới tính *', 'Đời', 'Bố (STT)', 'Tên bố (nếu không biết STT)', 'Mẹ (STT)', 'Chồng (STT)', 'Năm sinh', 'Trạng thái', 'Năm mất', 'Ngày giỗ âm', 'Biệt danh', 'Nơi an táng', 'Ghi chú'],
+  [1, 'MẪU VĂN TỔ', 'Nam', 1, '', '', '', '', '', 'Đã mất', '', '15/01', '', 'Nghĩa trang thôn Mẫu, khu A', 'Thủy tổ (ví dụ)'],
+  [2, 'TRẦN THỊ HIỀN', 'Nữ', '', '', '', '', 1, '', 'Đã mất', '', '20/08', '', 'Nghĩa trang thôn Mẫu, khu A', 'Vợ ông Tổ: ghi cột Chồng'],
+  [3, 'MẪU VĂN AN', 'Nam', '', 1, '', 2, '', 1880, 'Đã mất', 1950, '24/01', '', 'Nghĩa trang thôn Mẫu, khu B, hàng 3', ''],
+  [4, 'MẪU VĂN BÌNH', 'Nam', '', 1, '', 2, '', 1885, 'Đã mất', 1960, '05/03', 'Cụ Đồ', '', ''],
+  [5, 'MẪU THỊ CÚC', 'Nữ', '', 1, '', 2, '', 1888, 'Đã mất', 1970, '', '', '', 'Lấy chồng thôn Đông, chồng: Lê Văn Đức'],
+  [6, 'LÊ THỊ DUNG', 'Nữ', '', '', '', '', 3, 1884, 'Đã mất', 1955, '', '', '', 'Vợ ông An'],
+  [7, 'MẪU VĂN HÙNG', 'Nam', '', 3, '', 6, '', 1910, 'Đã mất', 1985, '', 'Hùng béo', '', 'Con ông An'],
+  [8, 'MẪU VĂN HÙNG', 'Nam', '', 4, '', '', '', 1912, 'Đã mất', 1990, '', '', '', 'Trùng tên với dòng 7 nhưng khác bố: vẫn đúng'],
+  [9, 'MẪU VĂN KHANG', 'Nam', '', '', 'Mẫu Văn Bình', '', '', 1915, 'Đã mất', 1995, '', '', '', 'Không nhớ STT của bố: ghi Tên bố'],
+  [10, 'MẪU VĂN LỘC', 'Nam', 4, '', '', '', '', 1980, 'Còn sống', '', '', '', '', 'Chưa biết bố: chỉ ghi Đời, nối sau'],
+];
 const r1 = parseGiaPhaRows(vidu, []);
-check('ViDu: không lỗi đỏ', r1.errors.map(formatIssue), []);
-check('ViDu: thêm 10 người', r1.added.length, 10);
+check('ViDu STT cũ: không lỗi đỏ', r1.errors.map(formatIssue), []);
+check('ViDu STT cũ: thêm 10 người', r1.added.length, 10);
 const by = new Map(r1.added.map((m) => [m.ho_ten + '|' + m.nam_sinh, m]));
 const to = r1.added.find((m) => m.ho_ten === 'MẪU VĂN TỔ')!;
 const an = r1.added.find((m) => m.ho_ten === 'MẪU VĂN AN')!;
@@ -60,7 +78,7 @@ const ruleErrors = (checkDataRules(r1.added).issues as { level: string; rule: st
 check('luật dữ liệu chung: chỉ còn 2 lỗi "chưa nối bố" (được điền sẵn lý do)', ruleErrors.map((i) => `${i.rule}: ${i.message}`), ['R2: Đời 3 chưa nối bố/mẹ.', 'R2: Đời 4 chưa nối bố/mẹ.']);
 
 // 2. Trang NhapGiaPha còn trống.
-const empty = parseGiaPhaRows(sheets[0].data, []);
+const empty = parseGiaPhaRows([mauMoi[2]], []);
 has('trang trống báo chưa có người', empty.errors.map(formatIssue), 'chưa có người');
 
 // 3. Thêm vào cây có sẵn: id nối tiếp, Bố ghi Mã, thứ tự con nối tiếp.
