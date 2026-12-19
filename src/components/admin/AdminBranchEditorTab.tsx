@@ -485,6 +485,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         col === 'ngay_gio_am' ? parsedValue : patch.ngay_gio_am ?? orig?.ngay_gio_am ?? '',
       ).trim();
       if (gio) patch.trang_thai = 'da_mat';
+      // Giới tính tự theo vai trò, chống nhầm: xuất đinh Nam,
+      // vợ/con dâu/con gái Nữ.
+      if (col === 'vai_tro') patch.gioi_tinh = parsedValue === 'xuat_dinh' ? 'Nam' : 'Nu';
       return { ...prev, [memberId]: patch };
     });
   };
@@ -812,7 +815,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 onClick={exportUnlinkedList}
                 disabled={unlinkedMembers.length === 0}
                 className="px-2.5 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 disabled:opacity-40 text-stone-800 font-semibold cursor-pointer"
-                title="Tải danh sách người chưa nối (CSV) để gửi trưởng chi hỏi"
+                title="Tải danh sách người chưa nối để gửi trưởng chi hỏi"
               >
                 Tải danh sách chưa nối
               </button>
@@ -848,7 +851,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   type="text"
                   value={excelSearch}
                   onChange={(e) => setExcelSearch(e.target.value)}
-                  placeholder="Tìm nhanh Họ tên, ID, ghi chú..."
+                  placeholder="Tìm nhanh họ tên, ghi chú..."
                   className="w-full pl-8 pr-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"
                 />
               </div>
@@ -1005,16 +1008,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           );
                         }
                         if (col === 'gioi_tinh') {
+                          // Tự nhảy theo vai trò, khóa không sửa tay.
+                          const gt = merged.vai_tro === 'xuat_dinh' ? 'Nam' : 'Nữ';
                           return (
-                            <td key={col} className="p-0.5 border-r border-stone-200">
-                              <select
-                                value={String(val)}
-                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                                className="w-20 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
-                              >
-                                <option value="Nam">Nam</option>
-                                <option value="Nu">Nu</option>
-                              </select>
+                            <td key={col} aria-disabled="true" title="Giới tính tự theo vai trò — Cụ Tổ/Con trai Nam, Con gái/Vợ/Con dâu Nữ" className="px-2.5 py-1 border-r border-stone-200 bg-[#E2EFDA] text-center font-semibold">
+                              {gt}
                             </td>
                           );
                         }
