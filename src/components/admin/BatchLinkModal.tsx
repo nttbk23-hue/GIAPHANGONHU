@@ -1,10 +1,11 @@
 // Lệnh 013 bản 2 (mục 5.4): "Nối theo nhà" — chọn 1 ông bố, tích các con
 // đang chưa nối, chọn mẹ, rồi mở màn hình So sánh để lưu một lần (cùng một
 // đợt ghi trong nhật ký). Người có "Tên bố" khớp được tích sẵn.
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Home, X } from 'lucide-react';
 import type { Member } from '../../types/genealogy';
 import { PersonPicker } from '../common/PersonPicker';
+import { ChangeContextFields } from './ChangeContextFields';
 import { boDau, isUnlinked, PersonIndex, readTenBoMarker, removeTenBoMarker, tenDep } from '../../utils/lineage';
 
 interface Props {
@@ -14,14 +15,37 @@ interface Props {
   initialFatherId?: string;
   onClose: () => void;
   onSubmit: (rows: Member[], label: string) => void;
+  /** Nhật ký sửa: điền ngay trong modal trước nút lưu, thiếu thì focus tới ô. */
+  editorName: string;
+  onEditorNameChange: (name: string) => void;
+  confirmedBy: string;
+  onConfirmedByChange: (value: string) => void;
 }
 
-export const BatchLinkModal: React.FC<Props> = ({ members, index, initialFatherId = '', onClose, onSubmit }) => {
+export const BatchLinkModal: React.FC<Props> = ({
+  members,
+  index,
+  initialFatherId = '',
+  onClose,
+  onSubmit,
+  editorName,
+  onEditorNameChange,
+  confirmedBy,
+  onConfirmedByChange,
+}) => {
   const [fatherId, setFatherId] = useState(initialFatherId);
   const [motherId, setMotherId] = useState<string>('auto');
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
   const [onlySameDoi, setOnlySameDoi] = useState(true);
+  const [missingField, setMissingField] = useState<'editor' | 'confirmed' | null>(null);
+  const editorNameInputRef = useRef<HTMLInputElement | null>(null);
+  const confirmedByInputRef = useRef<HTMLInputElement | null>(null);
+  const focusField = (el: HTMLInputElement | null) => {
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => el.focus({ preventScroll: true }), 250);
+  };
   const father = fatherId ? index.byId.get(fatherId) : undefined;
 
   const wives = useMemo(
@@ -69,6 +93,18 @@ export const BatchLinkModal: React.FC<Props> = ({ members, index, initialFatherI
 
   const submit = () => {
     if (!father || ticked.size === 0) return;
+    // Thiếu người xác nhận thì cuộn/focus tới đúng ô trong modal, không alert cụt.
+    if (!editorName.trim()) {
+      setMissingField('editor');
+      focusField(editorNameInputRef.current);
+      return;
+    }
+    if (!confirmedBy.trim()) {
+      setMissingField('confirmed');
+      focusField(confirmedByInputRef.current);
+      return;
+    }
+    setMissingField(null);
     const existingKids = members.filter((m) => m.vai_tro !== 'vo_dau' && m.id_bo === father.id);
     let order = existingKids.length > 0 ? Math.max(...existingKids.map((k) => k.thu_tu)) : 0;
     const chosen = members
@@ -173,6 +209,32 @@ export const BatchLinkModal: React.FC<Props> = ({ members, index, initialFatherI
               </div>
             </>
           ) : null}
+          <div>
+            <div className="font-bold mb-1">Bước 4. Người xác nhận trước khi lưu</div>
+            <ChangeContextFields
+              hideLockReason
+              editorName={editorName}
+              onEditorNameChange={(name) => {
+                onEditorNameChange(name);
+                if (missingField === 'editor') setMissingField(null);
+              }}
+              confirmedBy={confirmedBy}
+              onConfirmedByChange={(value) => {
+                onConfirmedByChange(value);
+                if (missingField === 'confirmed') setMissingField(null);
+              }}
+              editorNameInputRef={editorNameInputRef}
+              confirmedByInputRef={confirmedByInputRef}
+              invalidField={missingField}
+            />
+            {missingField ? (
+              <p role="alert" className="font-bold text-rose-800 mt-2">
+                {missingField === 'editor'
+                  ? 'Chưa lưu được: điền "Bạn là ai" ở ô vừa cuộn tới.'
+                  : 'Chưa lưu được: điền họ tên "Người xác nhận / nguồn" ở ô vừa cuộn tới.'}
+              </p>
+            ) : null}
+          </div>
         </div>
         <div className="px-4 py-3 border-t border-stone-200 flex items-center justify-between gap-2">
           <span className="text-[14px] text-stone-600">Đã chọn {ticked.size} người</span>

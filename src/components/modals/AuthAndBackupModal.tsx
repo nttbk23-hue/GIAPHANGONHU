@@ -1,10 +1,14 @@
 import { EXCEL_TEMPLATE_URL, formatIssue, parseGiaPhaRows, readImportFileRows, type ExcelIssue } from '../../utils/excelImport';
+import {
+  branchExportLosses,
+  collectBranchFromGeneration,
+  downloadBranchExcel,
+} from '../../utils/excelBranchExport';
 import { HelpButton } from './Guide';
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CloudUpload,
   Download,
-  FileJson,
   FileSpreadsheet,
   KeyRound,
   LogOut,
@@ -14,22 +18,14 @@ import {
 } from 'lucide-react';
 import { Member, MemberChange, PendingRequest, UserRole } from '../../types/genealogy';
 import { CompareChangesModal } from '../admin/CompareChangesModal';
-import { FinalExportSection, type FinalExportReason } from '../print/FinalExportSection';
+import type { FinalExportReason } from '../print/FinalExportSection';
 import { buildMemberDiff, SelectedWritePlan } from '../../utils/diffCompare';
 import { PasswordInput } from '../common/PasswordInput';
-import { serializeMemberChangesCsv } from '../../utils/changeLog';
 import {
   ExportRecord,
   MemberChangesResult,
   VersionConflictError,
 } from '../../hooks/useGenealogyStore';
-import {
-  parseBackupJson,
-  parseCSVToMembers,
-  serializeBackupJson,
-  serializeMembersCsv,
-  triggerFileDownload,
-} from '../../utils/csv';
 
 interface LoginModalProps {
   open: boolean;
@@ -178,27 +174,19 @@ interface AdminBackupModalProps {
 export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
   open,
   members,
-  requests,
   supabaseNeedsSeed,
   isSupabaseConfigured,
   editorName,
   onEditorNameChange,
   onSeedBundledToSupabase,
   onCommitImport,
-  fetchAllMemberChanges,
   fetchChangesForMembers,
-  fetchChangesSince,
   fetchFreshMembers,
-  getLastExportAt,
-  recordExport,
   prepareProposed,
   onCheckAdminPassword,
-  onLogFinalExportReasons,
   onClose,
 }) => {
-  const csvInputRef = useRef<HTMLInputElement | null>(null);
-  const jsonInputRef = useRef<HTMLInputElement | null>(null);
-  const [replaceAllMode, setReplaceAllMode] = useState(false);
+  const replaceAllMode = false;
   const [statusMsg, setStatusMsg] = useState('');
   const [busy, setBusy] = useState(false);
   // Màn hình So sánh trước khi nhập (mục 2): hủy = không ghi gì.
@@ -217,97 +205,48 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
   // Lệnh 013 (Excel): hook phải đứng trước câu return bên dưới, kẻo mở hộp là trang trắng.
   const excelInputRef = useRef<HTMLInputElement>(null);
   const [excelIssues, setExcelIssues] = useState<{ errors: ExcelIssue[]; warnings: ExcelIssue[] } | null>(null);
+  // Xuất file: tổng gia phả hoặc theo đời chọn.
+  const [branchMode, setBranchMode] = useState<'total' | 'generation'>('total');
+  const [branchDoi, setBranchDoi] = useState<number>(1);
+  const doiOptions = useMemo(
+    () => [...new Set(members.map((m) => m.doi))].sort((a, b) => a - b),
+    [members],
+  );
+  const branchSel = useMemo(
+    () => collectBranchFromGeneration(members, branchMode === 'total' ? (doiOptions[0] ?? 1) : branchDoi),
+    [members, branchMode, branchDoi, doiOptions],
+  );
 
   if (!open) return null;
 
-  const dateStamp = new Date().toISOString().slice(0, 10);
-
-  const handleExportCsv = async (finalReasons?: FinalExportReason[]) => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-    const fileName = finalReasons
-      ? `gia-pha-mau-ban-cuoi-${stamp}.csv`
-      : `gia-pha-mau-${stamp}.csv`;
-    // Bản cuối: ghi lý do từng người chưa xác nhận vào nhật ký trước.
-    if (finalReasons && onLogFinalExportReasons) {
-      await onLogFinalExportReasons(finalReasons);
-    }
-    triggerFileDownload(serializeMembersCsv(members), fileName, 'text/csv;charset=utf-8;');
-
-    // Kèm thay đổi kể từ lần xuất trước (member_changes) + toàn bộ nhật ký.
-    let changesCount = 0;
-    const extras: string[] = [];
+  const handleExportBranch = async () => {
+    if (!branchSel.members.length || busy) return;
+    setBusy(true);
     try {
-      const lastExportAt = getLastExportAt ? await getLastExportAt() : null;
-      if (fetchChangesSince) {
-        const since = await fetchChangesSince(lastExportAt);
-        if (since.available) {
-          changesCount = since.rows.length;
-          triggerFileDownload(
-            serializeMemberChangesCsv(since.rows),
-            'thay-doi-tu-ban-truoc.csv',
-            'text/csv;charset=utf-8;',
-          );
-          extras.push(
-            `Kèm thay-doi-tu-ban-truoc.csv (${changesCount} thay đổi kể từ lần xuất trước).`,
-          );
-        }
-      }
-      if (fetchAllMemberChanges) {
-        const res = await fetchAllMemberChanges();
-        if (res.available) {
-          triggerFileDownload(
-            serializeMemberChangesCsv(res.rows),
-            'nhat-ky-sua.csv',
-            'text/csv;charset=utf-8;',
-          );
-          extras.push(`Kèm nhat-ky-sua.csv (${res.rows.length} dòng nhật ký sửa).`);
-        }
-      }
-    } catch {
-      // Nhật ký chưa đọc được: CSV thành viên đã xuất xong, không chặn.
+      const title = branchMode === 'total' ? 'Tổng gia phả' : `Từ đời ${branchDoi}`;
+      const fileName = await downloadBranchExcel(members, branchSel, { title, exportedAt: new Date() });
+      setStatusMsg(
+        `✅ Đã xuất ${branchSel.members.length} người ra ${fileName}.`,
+      );
+    } catch (err: any) {
+      setStatusMsg(`❌ Chưa xuất được: ${err?.message || 'lỗi không rõ'}`);
+    } finally {
+      setBusy(false);
     }
-    if (recordExport) {
-      await recordExport({
-        fileName,
-        peopleCount: members.length,
-        changesCount,
-        exportedBy: editorName.trim(),
-        note: finalReasons
-          ? finalReasons.length === 0
-            ? 'Xuất bản cuối: toàn họ đã xác nhận đủ.'
-            : `Xuất bản cuối, người chưa xác nhận kèm lý do: ${finalReasons
-                .map((r) => `${r.hoTen}: ${r.reason}`)
-                .join(' | ')}`
-          : undefined,
-      });
-    }
-    setStatusMsg(
-      `✅ Đã xuất ${finalReasons ? 'bản cuối ' : ''}${members.length} thành viên ra ${fileName} (26 cột, UTF-8 BOM). ${extras.join(' ')}`.trim(),
-    );
   };
 
-  const handleExportJson = () => {
-    const jsonContent = serializeBackupJson(members, requests);
-    triggerFileDownload(
-      jsonContent,
-      `gia-pha-mau-backup-${dateStamp}.json`,
-      'application/json;charset=utf-8;'
-    );
-    setStatusMsg(`✅ Đã xuất bản sao lưu JSON đầy đủ (${members.length} thành viên).`);
-  };
-
-  // Lệnh 013: nhập gia phả từ file Excel mẫu (cột STT). Chỉ thêm người mới.
+  // Nhập gia phả từ file Excel mẫu (cột STT). Chỉ thêm người mới.
   const handleExcelFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (/\.xlsx$/i.test(file.name) && file.size > 5 * 1024 * 1024) {
+      setStatusMsg('File Excel trên 5MB: lưu thành CSV rồi nhập lại giúp em.');
+      return;
+    }
     setBusy(true);
     setStatusMsg('');
     setExcelIssues(null);
-    // Nhập Excel luôn là "chỉ thêm": tắt ô "Thay toàn bộ" nếu đang bật.
-    setReplaceAllMode(false);
     try {
       const rows = await readImportFileRows(file);
       const res = parseGiaPhaRows(rows, members);
@@ -333,107 +272,6 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
       });
     } catch (err: any) {
       setStatusMsg(`Chưa nhập được: ${err?.message || 'file không đọc được'}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleFileChange = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-    format: 'csv' | 'json'
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    setBusy(true);
-    setStatusMsg('');
-    try {
-      const text = await file.text();
-      // File cũ chưa có cột id_me: giữ nguyên gán mẹ hiện tại theo ID,
-      // tránh nhập file 22 cột làm mất thông tin mẹ đã gán.
-      const preserveMothers = (imported: Member[], keepCurrentMothers = true): Member[] => {
-        const currentById = new Map(members.map((m) => [m.id, m]));
-        return imported.map((m) => {
-          const cur = currentById.get(m.id);
-          return {
-            ...m,
-            // File có cột id_me thì tôn trọng file; file cũ mới giữ mẹ hiện tại.
-            id_me: keepCurrentMothers ? (cur?.id_me ?? m.id_me ?? '') : (m.id_me ?? ''),
-            // Mục 4: file CSV/JSON cũ không mang trạng thái xác nhận cả họ
-            // — giữ nguyên trạng thái hiện tại, nhập file không xóa xác nhận.
-            xac_nhan: cur?.xac_nhan ?? m.xac_nhan ?? 'chua',
-            xac_nhan_boi: cur?.xac_nhan_boi ?? m.xac_nhan_boi ?? '',
-            xac_nhan_luc: cur?.xac_nhan_luc ?? m.xac_nhan_luc ?? null,
-          };
-        });
-      };
-      let parsed: Member[];
-      let label: string;
-      if (format === 'csv') {
-        const { members: parsedRaw, errors, hasIdMeColumn, present013Columns = [] } = parseCSVToMembers(text);
-        if (parsedRaw.length === 0) {
-          throw new Error(errors[0] || 'File CSV không có dòng dữ liệu hợp lệ.');
-        }
-        parsed = preserveMothers(parsedRaw, !hasIdMeColumn);
-        // Lệnh 013: file cũ 23 cột không có biệt danh / nơi an táng / link bản đồ
-        // → giữ nguyên giá trị đang có, không xoá trắng.
-        const missing013 = (['biet_danh', 'noi_an_tang', 'link_ban_do'] as const).filter((c) => !present013Columns.includes(c));
-        if (missing013.length > 0) {
-          const curById = new Map(members.map((m) => [m.id, m]));
-          parsed = parsed.map((m) => {
-            const cur = curById.get(m.id);
-            if (!cur) return m;
-            const keep: Partial<Member> = {};
-            for (const c of missing013) keep[c] = cur[c] ?? '';
-            return { ...m, ...keep };
-          });
-        }
-        label = `Nhập file CSV "${file.name}" (${parsed.length} thành viên)${hasIdMeColumn ? '' : ' — file cũ 22 cột, giữ nguyên thông tin mẹ'}`;
-      } else {
-        const { members: parsedRaw } = parseBackupJson(text);
-        const hasIdMe = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'id_me'));
-        // Luôn giữ trạng thái xác nhận hiện tại (file sao lưu cũ chưa có).
-        parsed = preserveMothers(parsedRaw, !hasIdMe);
-        // Lệnh 013: bản sao lưu cũ chưa có 3 trường mới → giữ giá trị đang có.
-        {
-          const curById = new Map(members.map((m) => [m.id, m]));
-          parsed = parsed.map((m) => {
-            const cur = curById.get(m.id);
-            const fill: Partial<Member> = {};
-            for (const c of ['biet_danh', 'noi_an_tang', 'link_ban_do'] as const) {
-              if (m[c] === undefined || m[c] === null) fill[c] = cur?.[c] ?? '';
-            }
-            return Object.keys(fill).length ? { ...m, ...fill } : m;
-          });
-        }
-        label = `Khôi phục JSON "${file.name}" (${parsed.length} thành viên)`;
-      }
-
-      // Mục 2: so sánh trước khi ghi. Mặc định chỉ áp dụng các ô khác;
-      // thay toàn bộ mới tính người bị xóa (+ nhập lại mật khẩu Admin).
-      const proposed = prepareProposed ? prepareProposed(parsed, replaceAllMode) : parsed;
-      const mode = replaceAllMode ? 'replaceAll' : 'partial';
-      const diff = buildMemberDiff(members, proposed, { mode });
-      const involvedIds = [...new Set(diff.cells.map((c) => c.memberId))];
-      let history: MemberChange[] = [];
-      let historyAvailable = false;
-      if (fetchChangesForMembers && involvedIds.length > 0) {
-        const res = await fetchChangesForMembers(involvedIds);
-        history = res.rows;
-        historyAvailable = res.available;
-      }
-      setCompareState({
-        current: members,
-        proposed,
-        label,
-        fileName: file.name,
-        history,
-        historyAvailable,
-        nonce: Date.now(),
-      });
-    } catch (err: any) {
-      setStatusMsg(`❌ Lỗi nhập dữ liệu: ${err?.message || 'Định dạng không hợp lệ'}`);
     } finally {
       setBusy(false);
     }
@@ -483,10 +321,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
       <div className="bg-[#fdfaf3] w-full max-w-lg rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden">
         <div className="px-5 py-4 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
-            <h2 className="font-bold text-base">Độc Quyền Admin: Xuất / Nhập CSV & Sao Lưu JSON</h2>
-            <p className="text-xs text-amber-200/85">
-              Đúng chuẩn 26 cột UTF-8 BOM mở trực tiếp trên Microsoft Excel không lỗi dấu
-            </p>
+            <h2 className="font-bold text-base">Xuất nhập file dữ liệu</h2>
           </div>
           <button
             type="button"
@@ -497,7 +332,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-xs">
+        <div className="p-5 space-y-4 text-xs max-h-[calc(100dvh-9rem)] overflow-y-auto">
           {isSupabaseConfigured && supabaseNeedsSeed && (
             <div className="p-3.5 rounded-xl bg-amber-100 border border-amber-400 text-amber-950 space-y-2">
               <div className="font-bold">
@@ -526,156 +361,46 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
             </div>
           )}
 
-          {/* Export Section */}
-          <div className="bg-white rounded-xl border border-stone-200 p-4 space-y-2.5">
-            <div className="font-bold text-stone-900 uppercase tracking-wider text-[11px]">
-              1. Xuất dữ liệu (Export) — Hiện có {members.length} thành viên
+          <a
+            href={EXCEL_TEMPLATE_URL}
+            download="mau-nhap-gia-pha.xlsx"
+            className="min-h-[48px] p-3 rounded-xl border border-sky-400 bg-white hover:bg-sky-50 text-sky-950 font-bold flex items-center justify-center gap-2 text-sm"
+          >
+            <Download className="w-4 h-4" /> Tải file mẫu
+          </a>
+
+          <div className="bg-white rounded-xl border border-amber-300 p-4 space-y-2.5">
+            <div className="font-bold text-stone-900 text-sm">Xuất file</div>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setBranchMode('total')} className={`min-h-[44px] p-2 rounded-xl font-bold cursor-pointer border ${branchMode === 'total' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-stone-800 border-stone-300 hover:bg-amber-50'}`}>Tổng gia phả</button>
+              <button type="button" onClick={() => setBranchMode('generation')} className={`min-h-[44px] p-2 rounded-xl font-bold cursor-pointer border ${branchMode === 'generation' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-stone-800 border-stone-300 hover:bg-amber-50'}`}>Theo đời</button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => void handleExportCsv()}
-                className="p-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                Xuất CSV 26 cột (Excel)
-              </button>
-              <button
-                type="button"
-                onClick={handleExportJson}
-                className="p-3 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-bold flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
-              >
-                <FileJson className="w-4 h-4" />
-                Xuất JSON Sao lưu
-              </button>
-            </div>
+            {branchMode === 'generation' && (
+              <select value={branchDoi} onChange={(e) => setBranchDoi(Number(e.target.value))} className="w-full min-h-[44px] px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white text-sm" aria-label="Chọn đời bắt đầu">
+                {doiOptions.map((d) => (<option key={d} value={d}>Từ đời {d}</option>))}
+              </select>
+            )}
+            {branchExportLosses(branchSel).map((l, i) => (<p key={i} className="text-amber-800">⚠️ {l}</p>))}
+            <button type="button" disabled={busy || branchSel.members.length === 0} onClick={() => void handleExportBranch()} className="w-full min-h-[48px] p-3 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold flex items-center justify-center gap-2 cursor-pointer">
+              <FileSpreadsheet className="w-4 h-4" /> Xuất file{branchSel.members.length ? ` (${branchSel.members.length} người)` : ''}
+            </button>
           </div>
 
-          <FinalExportSection
-            members={members}
-            buttonLabel="Xuất bản cuối (CSV 26 cột)"
-            editorName={editorName}
-            onEditorNameChange={onEditorNameChange}
-            onProceed={async (reasons) => {
-              await handleExportCsv(reasons);
-            }}
-          />
-
-          {/* Import Section */}
-          <div className="bg-white rounded-xl border border-stone-200 p-4 space-y-3">
-            <div className="font-bold text-stone-900 uppercase tracking-wider text-[11px]">
-              2. Nhập / Khôi phục dữ liệu (Import Upsert)
-            </div>
-
-            <div>
-              <label className="block font-bold text-stone-700 mb-1">
-                Bạn là ai? (ghi vào nhật ký sửa khi nhập file)
-              </label>
-              <input
-                type="text"
-                value={editorName}
-                onChange={(e) => onEditorNameChange(e.target.value)}
-                placeholder="Họ tên người nhập file (lưu lại cho lần sau)"
-                className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"
-              />
-              <p className="mt-1 text-stone-500">
-                Người xác nhận / nguồn khi nhập CSV tự ghi là tên file. Trước khi ghi, app mở màn
-                hình So sánh (cờ đỏ Lùi phiên bản nếu file trả lại giá trị cũ). Xuất CSV kèm
-                thay-doi-tu-ban-truoc.csv + nhat-ky-sua.csv.
-              </p>
-            </div>
-
-            <div className="p-3 rounded-xl border border-sky-300 bg-sky-50 space-y-2">
-              <div className="font-bold text-sm text-sky-950 flex items-center gap-1">
-                Nhập gia phả từ Excel (file mẫu có cột STT)
-                <HelpButton topic="nhap_excel" />
+          <div className="bg-white rounded-xl border border-stone-200 p-4 space-y-2.5">
+            <div className="font-bold text-stone-900 text-sm flex items-center gap-1">Nhập file <HelpButton topic="nhap_excel" /></div>
+            <input value={editorName} onChange={(e) => onEditorNameChange(e.target.value)} placeholder="Họ tên người nhập file" className="w-full min-h-[44px] px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white text-sm" />
+            <input ref={excelInputRef} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={handleExcelFile} className="hidden" />
+            <button type="button" disabled={busy} onClick={() => excelInputRef.current?.click()} className="w-full min-h-[48px] p-3 rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white font-bold flex items-center justify-center gap-2 text-sm cursor-pointer">
+              <Upload className="w-4 h-4" /> Nhập file Excel/CSV đã điền
+            </button>
+            <p className="text-xs text-stone-500">File Excel trên 5MB: lưu thành CSV rồi nhập.</p>
+            {excelIssues && (excelIssues.errors.length > 0 || excelIssues.warnings.length > 0) ? (
+              <div className="max-h-48 overflow-y-auto rounded-lg bg-white border border-stone-200 p-2 space-y-1 text-sm">
+                {excelIssues.errors.slice(0, 50).map((x, i) => (<div key={`e${i}`} className="text-rose-700 font-semibold">• {formatIssue(x)}</div>))}
+                {excelIssues.errors.length > 50 ? <div className="text-rose-700">… và {excelIssues.errors.length - 50} lỗi nữa.</div> : null}
+                {excelIssues.warnings.slice(0, 50).map((x, i) => (<div key={`w${i}`} className="text-amber-800">• {formatIssue(x)}</div>))}
               </div>
-              <p className="text-sm text-sky-950/90">
-                Chỉ thêm người mới, không sửa và không xoá ai đã có. Xem lại ở màn hình So sánh trước khi lưu.
-              </p>
-              <input
-                ref={excelInputRef}
-                type="file"
-                accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-                onChange={handleExcelFile}
-                className="hidden"
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <a
-                  href={EXCEL_TEMPLATE_URL}
-                  download="mau-nhap-gia-pha.xlsx"
-                  className="min-h-[44px] p-2.5 rounded-xl border border-sky-400 bg-white hover:bg-sky-100 text-sky-950 font-bold flex items-center justify-center gap-1.5 text-sm"
-                >
-                  <Download className="w-4 h-4" /> Tải file mẫu
-                </a>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => excelInputRef.current?.click()}
-                  className="min-h-[44px] p-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white font-bold flex items-center justify-center gap-1.5 text-sm cursor-pointer"
-                >
-                  <Upload className="w-4 h-4" /> Chọn file Excel đã điền
-                </button>
-              </div>
-              {excelIssues && (excelIssues.errors.length > 0 || excelIssues.warnings.length > 0) ? (
-                <div className="max-h-48 overflow-y-auto rounded-lg bg-white border border-stone-200 p-2 space-y-1 text-sm">
-                  {excelIssues.errors.slice(0, 50).map((x, i) => (
-                    <div key={`e${i}`} className="text-rose-700 font-semibold">• {formatIssue(x)}</div>
-                  ))}
-                  {excelIssues.errors.length > 50 ? <div className="text-rose-700">… và {excelIssues.errors.length - 50} lỗi nữa.</div> : null}
-                  {excelIssues.warnings.slice(0, 50).map((x, i) => (
-                    <div key={`w${i}`} className="text-amber-800">• {formatIssue(x)}</div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <label className="flex items-center gap-2 text-stone-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={replaceAllMode}
-                onChange={(e) => setReplaceAllMode(e.target.checked)}
-                className="rounded border-stone-300"
-              />
-              <span>
-                Thay toàn bộ bằng file nhập — người không có trong file sẽ bị xóa, phải nhập lại
-                mật khẩu Admin khi xác nhận (Mặc định: chỉ áp dụng các ô khác dữ liệu hiện tại)
-              </span>
-            </label>
-
-            <input
-              ref={csvInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              onChange={(e) => handleFileChange(e, 'csv')}
-              className="hidden"
-            />
-            <input
-              ref={jsonInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={(e) => handleFileChange(e, 'json')}
-              className="hidden"
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => csvInputRef.current?.click()}
-                className="p-2.5 rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/60 hover:bg-emerald-100 text-emerald-950 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Upload className="w-4 h-4" /> Nhập từ file CSV (26 cột)
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => jsonInputRef.current?.click()}
-                className="p-2.5 rounded-xl border-2 border-dashed border-stone-400 bg-stone-50 hover:bg-stone-100 text-stone-900 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-4 h-4" /> Khôi phục từ file JSON
-              </button>
-            </div>
+            ) : null}
           </div>
 
           {statusMsg && (

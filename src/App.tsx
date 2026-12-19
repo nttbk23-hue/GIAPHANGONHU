@@ -851,10 +851,10 @@ export function App() {
                   type="button"
                   onClick={() => setBackupModalOpen(true)}
                   className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                  title="Độc quyền Admin: Xuất/Nhập CSV (26 cột UTF-8 BOM) & JSON"
+                  title="Xuất nhập file dữ liệu"
                 >
                   <Database className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">CSV / JSON</span>
+                  <span className="hidden md:inline">Xuất nhập file dữ liệu</span>
                 </button>
               </>
             )}
@@ -1196,7 +1196,6 @@ export function App() {
           pendingTargetIds={pendingTargetIds}
           warningMemberIds={warningMemberIds}
           focusRequest={focusRequest}
-          avatarUrls={store.avatarUrls}
           hideLegendBar
           onRegisterTreeControls={registerTreeControls}
         />
@@ -1225,7 +1224,6 @@ export function App() {
             setDirectEditState({ open: true, member, isNew })
           }
           generateNextMemberId={store.generateNextMemberId}
-          avatarUrls={store.avatarUrls}
         />
       )}
       </ErrorBoundary>
@@ -1376,7 +1374,6 @@ export function App() {
         open={printModalOpen}
         members={store.members}
         settings={store.settings}
-        avatarUrls={store.avatarUrls}
         onClose={() => setPrintModalOpen(false)}
         isAdmin={store.role === 'admin'}
         editorName={store.editorName}

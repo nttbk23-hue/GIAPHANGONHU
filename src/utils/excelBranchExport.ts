@@ -1,0 +1,522 @@
+// Xuất Excel theo chi / nhánh, đúng định dạng file mẫu đơn giản
+// (sheet Dien_gia_pha cột vàng điền tay / cột xanh tự hiện + Huong_dan +
+// Danh_sach_chon) để nhập ngược lại bằng chính luồng "Nhập gia phả từ
+// Excel mẫu đơn giản" (parseGiaPhaRows trong excelImport.ts).
+//
+// Khác file mẫu trống ở 1 điểm bắt buộc: cột ID và Tên bố/mẹ/chồng ghi
+// GIÁ TRỊ THẬT, không để công thức. Công thức ID của mẫu trống đánh số
+// lại theo thứ tự dòng trong từng đời, nên nhánh bắt đầu từ đời 5 sẽ bị
+// đổi ID và đứt quan hệ bố/mẹ/chồng. Ghi giá trị thật thì nhập vào cây
+// trống giữ nguyên ID + quan hệ; nhập vào cây đã có người trùng ID, app
+// tự cấp ID mới và giữ quan hệ (xem parseSimpleExcelRows).
+import type { Cell } from 'write-excel-file/browser';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import type { Member } from '../types/genealogy';
+import { boDau } from './lineage';
+
+export const BRANCH_SHEET = 'Dien_gia_pha';
+export const GUIDE_SHEET = 'Huong_dan';
+export const PICK_SHEET = 'Danh_sach_chon';
+
+/** Đúng 17 cột của file mẫu đơn giản, đúng thứ tự. */
+export const BRANCH_HEADERS = [
+  'ID (tự sinh)',
+  'Họ tên',
+  'Vai trò',
+  'Giới tính',
+  'Đời\n(tự nhảy)',
+  'Thứ tự\n(con thứ / vợ thứ)',
+  'ID bố\n(bấm chọn)',
+  'Tên bố\n(tự hiện)',
+  'ID mẹ\n(bấm chọn)',
+  'Tên mẹ\n(tự hiện)',
+  'ID chồng\n(bấm chọn)',
+  'Tên chồng\n(tự hiện)',
+  'Năm sinh',
+  'Năm mất',
+  'Ngày giỗ âm\n(ngày/tháng)',
+  'Ghi chú',
+  'Kiểm tra\n(trống là đạt)',
+] as const;
+
+/** Cột xanh (tự hiện, không sửa): ID, Đời, Tên bố/mẹ/chồng, Kiểm tra. */
+const GREEN_COLS = new Set([0, 4, 7, 9, 11, 16]);
+/** Dòng dữ liệu đầu tiên của form mới: dòng 1 Đời bắt đầu, dòng 3 tiêu đề. */
+export const BRANCH_FIRST_DATA_ROW = 4;
+/** Luôn chừa ít nhất 200 dòng trống có công thức để thêm người. */
+export function branchCapacity(sel: BranchSelection): number {
+  return Math.max(200, sel.members.length + 200);
+}
+export const BRANCH_COLUMN_WIDTHS = [14, 24, 16, 11, 7, 13, 13, 20, 13, 20, 13, 20, 10, 10, 13, 26, 24];
+
+const HEADER_YELLOW = '#FFD966';
+const HEADER_GREEN = '#A9D08E';
+const CELL_YELLOW = '#FFF2CC';
+const CELL_GREEN = '#E2EFDA';
+
+export interface BranchSelection {
+  /** Người trong nhánh, thứ tự: người đầu nhánh → vợ → con cháu (DFS). */
+  members: Member[];
+  /** Người đầu nhánh (bố/mẹ ngoài nhánh đã bỏ trống khi xuất). */
+  roots: Member[];
+  /** Đời bắt đầu nhánh. */
+  startDoi: number;
+}
+
+const byThuTu = (a: Member, b: Member) => (a.thu_tu || 0) - (b.thu_tu || 0) || a.ho_ten.localeCompare(b.ho_ten, 'vi');
+
+/**
+ * Gom 1 nhánh từ các người đầu nhánh: chính họ + vợ của họ + con cháu
+ * (nối theo ID bố) + vợ của con cháu + con dâu chưa rõ chồng neo vào
+ * người trong nhánh (vai vo_dau, chưa có ID chồng, ID bố là người neo).
+ */
+export function collectBranch(members: Member[], roots: Member[]): BranchSelection {
+  const childrenOf = new Map<string, Member[]>();
+  const wivesOf = new Map<string, Member[]>();
+  const anchoredDaughtersInLaw = new Map<string, Member[]>();
+  for (const m of members) {
+    if (m.vai_tro === 'vo_dau') {
+      if (m.id_chong) {
+        const list = wivesOf.get(m.id_chong) ?? [];
+        list.push(m);
+        wivesOf.set(m.id_chong, list);
+      } else if (m.id_bo) {
+        const list = anchoredDaughtersInLaw.get(m.id_bo) ?? [];
+        list.push(m);
+        anchoredDaughtersInLaw.set(m.id_bo, list);
+      }
+    } else if (m.id_bo) {
+      const list = childrenOf.get(m.id_bo) ?? [];
+      list.push(m);
+      childrenOf.set(m.id_bo, list);
+    }
+  }
+  for (const list of [...childrenOf.values(), ...wivesOf.values(), ...anchoredDaughtersInLaw.values()]) {
+    list.sort(byThuTu);
+  }
+
+  const out: Member[] = [];
+  const seen = new Set<string>();
+  const visit = (m: Member) => {
+    if (seen.has(m.id)) return;
+    seen.add(m.id);
+    out.push(m);
+    // Vợ ngay sau chồng, rồi con dâu chưa rõ chồng neo vào nhà này,
+    // sau đó mới tới từng người con (kèm nhà của người con đó).
+    for (const w of wivesOf.get(m.id) ?? []) {
+      if (!seen.has(w.id)) {
+        seen.add(w.id);
+        out.push(w);
+      }
+    }
+    for (const d of anchoredDaughtersInLaw.get(m.id) ?? []) {
+      if (!seen.has(d.id)) {
+        seen.add(d.id);
+        out.push(d);
+      }
+    }
+    for (const c of childrenOf.get(m.id) ?? []) visit(c);
+  };
+  const realRoots = roots.filter((r) => r.vai_tro !== 'vo_dau');
+  for (const r of realRoots) visit(r);
+  return {
+    members: out,
+    roots: realRoots,
+    startDoi: realRoots.length ? Math.min(...realRoots.map((r) => r.doi)) : 0,
+  };
+}
+
+/** Nhánh theo 1 người đầu nhánh. */
+export function collectBranchFromPerson(members: Member[], rootId: string): BranchSelection {
+  const root = members.find((m) => m.id === rootId);
+  if (!root || root.vai_tro === 'vo_dau') return { members: [], roots: [], startDoi: 0 };
+  return collectBranch(members, [root]);
+}
+
+/**
+ * Nhánh theo đời bắt đầu: mọi người (không phải vợ/dâu) ở đời đó làm
+ * đầu nhánh, kèm vợ + con cháu của họ. Vợ ở cùng đời đi theo chồng.
+ */
+export function collectBranchFromGeneration(members: Member[], doi: number): BranchSelection {
+  const roots = members
+    .filter((m) => m.doi === doi && m.vai_tro !== 'vo_dau')
+    .sort((a, b) => (a.id_bo || '').localeCompare(b.id_bo || '') || byThuTu(a, b));
+  return collectBranch(members, roots);
+}
+
+function vaiTroLabel(m: Member): string {
+  if (m.vai_tro === 'vo_dau') return m.id_chong ? 'Vợ' : 'Con dâu chưa rõ chồng';
+  if (m.vai_tro === 'con_gai') return 'Con gái';
+  return m.doi === 1 ? 'Cụ Tổ' : 'Con trai';
+}
+
+/** Giá trị thô 17 cột cho 1 người; quan hệ trỏ ra ngoài nhánh để trống. */
+export function branchRowValues(m: Member, inBranch: Map<string, Member>): (string | number)[] {
+  const ref = (id: string) => (id && inBranch.has(id) ? id : '');
+  const refName = (id: string) => (id && inBranch.has(id) ? inBranch.get(id)!.ho_ten : '');
+  // Vợ/con dâu: mẹ đẻ ở ngoại, không nối Bố/Mẹ — cột ID bố và ID mẹ
+  // luôn để trống, không ghi chữ chưa gán. Con dâu chưa rõ chồng cũng
+  // để trống cả Bố/Mẹ/Chồng (đời giữ ở cột Đời, xem buildBranchWorkbook).
+  const idBo = m.vai_tro === 'vo_dau' ? '' : ref(m.id_bo);
+  const idMe = m.vai_tro === 'vo_dau' ? '' : ref(m.id_me);
+  const idChong = m.vai_tro === 'vo_dau' ? ref(m.id_chong) : '';
+  return [
+    m.id,
+    m.ho_ten,
+    vaiTroLabel(m),
+    m.gioi_tinh === 'Nam' ? 'Nam' : 'Nữ',
+    m.doi,
+    m.thu_tu || 1,
+    idBo,
+    idBo ? refName(idBo) : '',
+    idMe,
+    idMe ? refName(idMe) : '',
+    idChong,
+    idChong ? refName(idChong) : '',
+    m.nam_sinh || '',
+    m.ngay_mat || '',
+    m.ngay_gio_am || '',
+    m.ghi_chu || '',
+    '',
+  ];
+}
+
+/** Số người sẽ mất thông tin khi qua mẫu đơn giản (mẫu không có các cột này). */
+export function branchExportLosses(sel: BranchSelection): string[] {
+  const ms = sel.members;
+  const count = (f: (m: Member) => boolean) => ms.filter(f).length;
+  const losses: string[] = [];
+  const deadNoDate = count((m) => m.trang_thai === 'da_mat' && !m.ngay_mat && !m.ngay_gio_am);
+  if (deadNoDate) {
+    losses.push(
+      `${deadNoDate} người đã mất nhưng chưa có năm mất/ngày giỗ: mẫu đơn giản không có cột Trạng thái nên nhập lại sẽ thành Còn sống. Bổ sung năm mất hoặc ngày giỗ trước khi gửi file nếu cần giữ đúng.`,
+    );
+  }
+  const extra = count(
+    (m) =>
+      Boolean(m.biet_danh || m.noi_an_tang || m.so_dien_thoai || m.dia_chi || m.nghe_nghiep || m.thong_tin_chong || m.link_ban_do) ||
+      m.hien_thi_in === false,
+  );
+  if (extra) {
+    losses.push(
+      `${extra} người có biệt danh / nơi an táng / điện thoại / địa chỉ / nghề nghiệp / ẩn hiển thị: mẫu đơn giản không có các cột này nên không đi theo file. Cần bản đầy đủ thì xuất CSV 26 cột hoặc JSON sao lưu.`,
+    );
+  }
+  return losses;
+}
+
+export interface BranchExportMeta {
+  /** Mô tả nhánh, vd "Nhánh ông NGUYỄN VĂN A" hoặc "Từ đời 5". */
+  title: string;
+  exportedAt: Date;
+}
+
+/** Dòng hướng dẫn (sheet Huong_dan), kèm thông tin nhánh + đời bắt đầu. */
+export function branchGuideLines(members: Member[], sel: BranchSelection, meta: BranchExportMeta): string[] {
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const date = meta.exportedAt.toLocaleDateString('vi-VN');
+  const rootLines = sel.roots.map((r) => {
+    const bo = r.id_bo ? byId.get(r.id_bo) : undefined;
+    const me = r.id_me ? byId.get(r.id_me) : undefined;
+    const outside = [
+      bo ? `bố ${bo.ho_ten} (đời ${bo.doi})` : '',
+      me ? `mẹ ${me.ho_ten}` : '',
+    ].filter(Boolean);
+    return `• Đầu nhánh: ${r.ho_ten} — đời ${r.doi}${outside.length ? `; ${outside.join(', ')} ở ngoài nhánh nên cột ID bố/mẹ để trống trong file` : ''}.`;
+  });
+  return [
+    `XUẤT EXCEL THEO CHI / NHÁNH — ${meta.title}`,
+    `Đời bắt đầu nhánh: ${sel.startDoi} · Số người trong file: ${sel.members.length} · Ngày xuất: ${date}`,
+    ...rootLines,
+    '',
+    '🟨 VÀNG: điền tay / bấm chọn.  🟩 XANH: công thức tự nhảy — không gõ, không sửa (ID, Đời, Tên bố, Tên mẹ, Tên chồng, Kiểm tra).',
+    `1) Ô B1 sheet Dien_gia_pha là Đời bắt đầu nhánh (${sel.startDoi}). Trưởng họ điền 1; trưởng chi điền đời đầu chi và ID bố/mẹ ở cây tổng đời trước vào dòng đầu chi để nối nhánh.`,
+    '2) Bấm chọn ID bố/mẹ/chồng ở cột vàng; tên bên cạnh tự hiện. Sheet Danh_sach_chon đã ẩn và tự cập nhật, không cần mở/sửa.',
+    '',
+    'CÁCH NHẬP LẠI VÀO APP',
+    'Admin → Xuất / Nhập → mục "Nhập gia phả từ Excel mẫu đơn giản" → Chọn file Excel đã điền. App chỉ THÊM người mới, xem lại ở màn hình So sánh trước khi lưu.',
+    'Nhập vào cây trống: giữ nguyên ID, đời và quan hệ bố/mẹ/chồng như trong file.',
+    'Nhập vào cây đã có những người này (trùng ID): app tự cấp ID mới cho cả file và giữ nguyên quan hệ — sẽ thành một nhánh riêng, không ghi đè người cũ.',
+    'Người đầu nhánh không có ID bố trong file nên khi nhập sẽ nằm ở hàng "Chưa nối"; nối lại vào bố ở cây chính bằng chức năng nối/gán bố như thường.',
+    '',
+    'QUY TẮC SỬA / THÊM NGƯỜI TRONG FILE NÀY',
+    '• Người đã có trong file giữ nguyên ID thật để không đứt quan hệ. Không sửa ID/Đời xanh của người đã có.',
+    '• Thêm người mới ở dòng trống cuối: điền cột vàng, ID + Đời tự sinh; vợ tự sinh {ID chồng}_V{thứ}. Không Sort, không xóa dòng ở giữa.',
+    '• Vợ: Vai trò = Vợ, Thứ tự = vợ thứ mấy, bấm chọn ID chồng; ID bố và ID mẹ để trống (mẹ đẻ ở ngoại, không cần nối mẹ). Con trai/con gái: Thứ tự = con thứ mấy, bấm chọn ID bố và ID mẹ (nhà nhiều vợ chọn đúng mẹ), ID chồng để trống; Đời tự nhảy. Cụ Tổ: ID bố, ID mẹ và ID chồng đều để trống.',
+    '• Con dâu chưa rõ chồng: Vai trò = Con dâu chưa rõ chồng, để trống cả ID bố, ID mẹ và ID chồng; gõ số Đời của bà vào cột Đời.',
+    '• Thiếu thông tin nào để trống ô đó. Ngày giỗ ghi âm lịch dạng ngày/tháng, ví dụ 15/8. Điền ngày giỗ thì app tự hiểu người đã mất.',
+    '• Không đổi tên cột, không xoá dòng tiêu đề. Lưu dạng .xlsx rồi tải lên app.',
+    '',
+    'LƯU Ý PHẠM VI FILE',
+    'File nhánh theo mẫu đơn giản chỉ mang: họ tên, vai trò, giới tính, đời, thứ tự, bố/mẹ/chồng, năm sinh, năm mất, ngày giỗ, ghi chú.',
+    ...branchExportLosses(sel).map((l) => `• ${l}`),
+    'Đây là file chia sẻ / bổ sung theo chi, không thay bản sao lưu đầy đủ (CSV 26 cột / JSON).',
+  ];
+}
+
+const bordered = { borderColor: '#D9D9D9', borderStyle: 'thin' as const };
+
+function headerCell(title: string, col: number): Cell {
+  return {
+    value: title,
+    type: String,
+    fontWeight: 'bold',
+    backgroundColor: GREEN_COLS.has(col) ? HEADER_GREEN : HEADER_YELLOW,
+    align: col === 1 || col === 15 ? 'left' : 'center',
+    wrap: true,
+    ...bordered,
+  };
+}
+
+function dataCell(value: string | number, col: number): Cell {
+  const style = {
+    backgroundColor: GREEN_COLS.has(col) ? CELL_GREEN : CELL_YELLOW,
+    align: col === 1 || col === 7 || col === 9 || col === 11 || col === 15 ? ('left' as const) : ('center' as const),
+    wrap: col === 15,
+    ...bordered,
+  };
+  if (typeof value === 'number') return { value, type: Number, ...style };
+  return { value, type: String, format: '@', ...style };
+}
+
+function formulaCell(formula: string, col: number): Cell {
+  return {
+    value: formula.replace(/^=/, ''),
+    type: 'Formula',
+    backgroundColor: CELL_GREEN,
+    align: col === 7 || col === 9 || col === 11 || col === 16 ? 'left' : 'center',
+    wrap: col === 16,
+    ...bordered,
+  } as Cell;
+}
+
+const FIRST = BRANCH_FIRST_DATA_ROW;
+function doiFormula(row: number): string {
+  // Vợ theo đời chồng; con dâu chưa rõ chồng không có Bố/Chồng để suy đời
+  // nên để trống cho người điền gõ số Đời (người đã có trong file xuất giữ
+  // số đời ghi sẵn, xem buildBranchWorkbook).
+  return `=IF(B${row}="","",IF($B$1="","",IF(OR(C${row}="Vợ",C${row}="Con dâu chưa rõ chồng"),IF(K${row}="","",IFERROR(VLOOKUP(K${row},$A$${FIRST}:$E$9999,5,FALSE),IFERROR(VALUE(MID(K${row},2,FIND("_",K${row})-2)),""))),IF(G${row}="",$B$1,IFERROR(VLOOKUP(G${row},$A$${FIRST}:$E$9999,5,FALSE)+1,IFERROR(VALUE(MID(G${row},2,FIND("_",G${row})-2))+1,$B$1))))))`;
+}
+function nameFormula(row: number, refCol: 'G' | 'I' | 'K'): string {
+  return `=IF(${refCol}${row}="","",IFERROR(VLOOKUP(${refCol}${row},$A$${FIRST}:$B$9999,2,FALSE),"Không thấy ID"))`;
+}
+function newIdFormula(row: number): string {
+  return `=IF(B${row}="","",IF(C${row}="Vợ",IF(OR(K${row}="",F${row}=""),"",K${row}&"_V"&F${row}),IF(E${row}="","","D"&E${row}&"_"&TEXT(1000+COUNTIFS($B$${FIRST}:B${row},"<>",$E$${FIRST}:E${row},E${row},$C$${FIRST}:C${row},"<>Vợ"),"000"))))`;
+}
+function checkFormula(row: number, end: number): string {
+  return `=IF(B${row}="","",IF($B$1="","Thiếu Đời bắt đầu nhánh. ","")&IF(AND(ROW()=${FIRST},E${row}<>$B$1),"Đời đầu chi phải bằng Đời bắt đầu nhánh. ","")&IF(AND(E${row}<>"",E${row}<$B$1),"Đời nhỏ hơn Đời bắt đầu nhánh. ","")&IF(AND(ROW()=${FIRST},$B$1>1,G${row}="",I${row}=""),"Đầu chi thiếu ID bố/mẹ ở cây tổng. ","")&IF(AND(A${row}<>"",COUNTIF($A$${FIRST}:$A$${end},A${row})>1),"Trùng ID. ","")&IF(C${row}="","Thiếu vai trò. ","")&IF(E${row}="","Thiếu đời. ","")&IF(F${row}="","Thiếu thứ tự. ","")&IF(AND(C${row}="Vợ",K${row}=""),"Thiếu ID chồng. ","")&IF(AND(OR(C${row}="Vợ",C${row}="Con dâu chưa rõ chồng"),OR(G${row}<>"",I${row}<>"")),"Vợ/con dâu để trống ID bố và ID mẹ. ","")&IF(AND(C${row}<>"Vợ",C${row}<>"Con dâu chưa rõ chồng",C${row}<>"",K${row}<>""),"Con trai/con gái/Cụ Tổ để trống ID chồng. ","")&IF(AND(C${row}="Cụ Tổ",OR(G${row}<>"",I${row}<>"")),"Cụ Tổ để trống ID bố và ID mẹ. ","")&IF(AND(C${row}<>"Vợ",C${row}<>"Con dâu chưa rõ chồng",C${row}<>"Cụ Tổ",C${row}<>"",ROW()>${FIRST},G${row}=""),"Thiếu ID bố. ","")&IF(AND(G${row}<>"",G${row}=I${row},IFERROR(VLOOKUP(G${row},$A$${FIRST}:$D$${end},4,FALSE)="Nam",TRUE)),"Trùng ID bố/mẹ. ","")&IF(AND(B${row}<>"",OR(M${row}<>"",N${row}<>""),COUNTIFS($B$${FIRST}:$B$${end},B${row},$M$${FIRST}:$M$${end},M${row},$N$${FIRST}:$N$${end},N${row})>1),"Trùng tên+năm sinh+năm mất. ","")&IF(H${row}="Không thấy ID","ID bố không thấy trong file, chọn lại. ","")&IF(J${row}="Không thấy ID","ID mẹ không thấy trong file, chọn lại. ","")&IF(L${row}="Không thấy ID","ID chồng không thấy trong file, chọn lại. ",""))`;
+}
+
+/** 3 sheet đúng form Excel mới nhất, sẵn sàng đưa cho write-excel-file. */
+export function buildBranchWorkbook(members: Member[], sel: BranchSelection, meta: BranchExportMeta) {
+  const inBranch = new Map(sel.members.map((m) => [m.id, m]));
+  const capacity = branchCapacity(sel);
+  const end = FIRST + capacity - 1;
+  const dataRows: Cell[][] = sel.members.map((m, i) => {
+    const row = FIRST + i;
+    const values = branchRowValues(m, inBranch);
+    return values.map((v, c) => {
+      // Vợ/con dâu không có chồng trong file (chưa rõ chồng hoặc chồng
+      // ngoài nhánh): Bố/Mẹ/Chồng để trống nên công thức không suy được
+      // đời — ghi sẵn số đời thật, Excel tính lại không làm mất đời.
+      if (c === 4 && m.vai_tro === 'vo_dau' && !(m.id_chong && inBranch.has(m.id_chong))) {
+        return dataCell(m.doi, c);
+      }
+      if (c === 4) return formulaCell(doiFormula(row), c);
+      if (c === 7) return formulaCell(nameFormula(row, 'G'), c);
+      if (c === 9) return formulaCell(nameFormula(row, 'I'), c);
+      if (c === 11) return formulaCell(nameFormula(row, 'K'), c);
+      if (c === 16) return formulaCell(checkFormula(row, end), c);
+      return dataCell(v, c);
+    });
+  });
+  for (let i = sel.members.length; i < capacity; i++) {
+    const row = FIRST + i;
+    dataRows.push(
+      Array.from({ length: 17 }, (_, c) => {
+        if (c === 0) return formulaCell(newIdFormula(row), c);
+        if (c === 4) return formulaCell(doiFormula(row), c);
+        if (c === 7) return formulaCell(nameFormula(row, 'G'), c);
+        if (c === 9) return formulaCell(nameFormula(row, 'I'), c);
+        if (c === 11) return formulaCell(nameFormula(row, 'K'), c);
+        if (c === 16) return formulaCell(checkFormula(row, end), c);
+        return dataCell('', c);
+      }),
+    );
+  }
+  const startRow: Cell[] = [
+    { value: 'Đời bắt đầu nhánh', type: String, fontWeight: 'bold', backgroundColor: CELL_YELLOW, align: 'center', wrap: true, height: 36, ...bordered },
+    { value: sel.startDoi, type: Number, fontWeight: 'bold', backgroundColor: CELL_YELLOW, align: 'center', ...bordered },
+    {
+      value: 'Điền Đời bắt đầu nhánh TRƯỚC khi điền/chọn ID: cột Đời, ID người mới, ID vợ/con tự nhảy theo. Trưởng chi điền ID bố/mẹ ở cây tổng đời trước vào dòng đầu chi để nối nhánh.',
+      type: String,
+      format: '@',
+      columnSpan: 15,
+      wrap: true,
+      alignVertical: 'center',
+    },
+  ];
+  const guide = branchGuideLines(members, sel, meta).map((line, i) => [
+    {
+      value: line,
+      type: String,
+      format: '@',
+      columnSpan: 8,
+      fontWeight:
+        i === 0 || /^(CÁCH NHẬP|QUY TẮC|LƯU Ý|[0-9]\))/.test(line) ? ('bold' as const) : undefined,
+      fontSize: i === 0 ? 14 : 11,
+      textColor: i === 0 ? '#FFFFFF' : undefined,
+      backgroundColor:
+        i === 0 ? '#C00000' : line.startsWith('🟨') ? '#FFF2CC' : /^(CÁCH NHẬP|QUY TẮC|LƯU Ý|[0-9]\))/.test(line) ? '#DDEBF7' : undefined,
+      wrap: true,
+      alignVertical: 'center',
+      height: line.length > 220 ? 72 : line.length > 140 ? 54 : line.length > 80 ? 36 : 24,
+    } satisfies Cell,
+  ]);
+  const pickRows: Cell[][] = [
+    ['ID bố (tự cập nhật)', 'ID mẹ (tự cập nhật)', 'ID chồng (tự cập nhật)'].map((t) => ({
+      value: t,
+      type: String,
+      fontWeight: 'bold' as const,
+      backgroundColor: HEADER_GREEN,
+      wrap: true,
+    })),
+  ];
+  for (let i = 0; i < capacity; i++) {
+    const row = FIRST + i;
+    pickRows.push([
+      formulaCell(`=IF(AND(Dien_gia_pha!A${row}<>"",Dien_gia_pha!D${row}="Nam",Dien_gia_pha!C${row}<>"Vợ"),Dien_gia_pha!A${row},"")`, 0),
+      formulaCell(`=IF(AND(Dien_gia_pha!A${row}<>"",Dien_gia_pha!D${row}="Nữ"),Dien_gia_pha!A${row},"")`, 1),
+      formulaCell(`=IF(AND(Dien_gia_pha!A${row}<>"",Dien_gia_pha!D${row}="Nam",Dien_gia_pha!C${row}<>"Vợ"),Dien_gia_pha!A${row},"")`, 2),
+    ]);
+  }
+  return [
+    {
+      sheet: GUIDE_SHEET,
+      data: guide,
+      columns: Array.from({ length: 8 }, () => ({ width: 14 })),
+      showGridLines: false,
+    },
+    {
+      sheet: BRANCH_SHEET,
+      data: [startRow, [{ value: '', type: String, height: 6 }], BRANCH_HEADERS.map((t, c) => headerCell(t, c)), ...dataRows],
+      columns: BRANCH_COLUMN_WIDTHS.map((width) => ({ width })),
+      stickyRowsCount: 3,
+    },
+    { sheet: PICK_SHEET, data: pickRows, columns: [{ width: 18 }, { width: 18 }, { width: 18 }] },
+  ];
+}
+
+function xmlEscape(v: string): string {
+  return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * write-excel-file chưa hỗ trợ dropdown/ẩn sheet/giá trị đệm của công thức.
+ * Hậu xử lý XML trong .xlsx: thêm validation, ẩn Danh_sach_chon, A4 dọc cho
+ * Huong_dan và cached value để app nhập lại ngay cả khi chưa mở Excel tính lại.
+ */
+export function finalizeBranchWorkbook(bytes: Uint8Array, sel: BranchSelection): Uint8Array {
+  const files = unzipSync(bytes);
+  const capacity = branchCapacity(sel);
+  const end = FIRST + capacity - 1;
+  const inBranch = new Map(sel.members.map((m) => [m.id, m]));
+  const cached = new Map<string, string | number>();
+  sel.members.forEach((m, i) => {
+    const row = FIRST + i;
+    const values = branchRowValues(m, inBranch);
+    cached.set(`E${row}`, m.doi);
+    cached.set(`H${row}`, values[7]);
+    cached.set(`J${row}`, values[9]);
+    cached.set(`L${row}`, values[11]);
+    cached.set(`Q${row}`, '');
+  });
+  for (let i = sel.members.length; i < capacity; i++) {
+    const row = FIRST + i;
+    for (const col of ['A', 'E', 'H', 'J', 'L', 'Q']) cached.set(`${col}${row}`, '');
+  }
+  const patchFormulaCached = (xml: string, values: Map<string, string | number>) =>
+    xml.replace(/<c r="([A-Z]+\d+)"([^>]*)><f>([\s\S]*?)<\/f><\/c>/g, (whole, ref: string, attrs: string, formula: string) => {
+      if (!values.has(ref)) return whole;
+      const value = values.get(ref)!;
+      const cleanAttrs = attrs.replace(/\s+t="[^"]*"/g, '');
+      if (typeof value === 'number') return `<c r="${ref}"${cleanAttrs}><f>${formula}</f><v>${value}</v></c>`;
+      return `<c r="${ref}"${cleanAttrs} t="str"><f>${formula}</f>${value ? `<v>${xmlEscape(String(value))}</v>` : ''}</c>`;
+    });
+
+  let sheet2 = strFromU8(files['xl/worksheets/sheet2.xml']);
+  sheet2 = patchFormulaCached(sheet2, cached);
+  const validations =
+    `<dataValidations count="5">` +
+    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="C${FIRST}:C${end}"><formula1>"Cụ Tổ,Con trai,Con gái,Vợ,Con dâu chưa rõ chồng"</formula1></dataValidation>` +
+    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="D${FIRST}:D${end}"><formula1>"Nam,Nữ"</formula1></dataValidation>` +
+    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="G${FIRST}:G${end}"><formula1>Danh_sach_chon!$A$2:$A$${capacity + 1}</formula1></dataValidation>` +
+    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="I${FIRST}:I${end}"><formula1>Danh_sach_chon!$B$2:$B$${capacity + 1}</formula1></dataValidation>` +
+    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="K${FIRST}:K${end}"><formula1>Danh_sach_chon!$C$2:$C$${capacity + 1}</formula1></dataValidation>` +
+    `</dataValidations>`;
+  sheet2 = sheet2.includes('<pageMargins')
+    ? sheet2.replace('<pageMargins', `${validations}<pageMargins`)
+    : sheet2.replace('</worksheet>', `${validations}</worksheet>`);
+  files['xl/worksheets/sheet2.xml'] = strToU8(sheet2);
+
+  const pickCached = new Map<string, string | number>();
+  for (let i = 0; i < capacity; i++) {
+    const m = sel.members[i];
+    const row = i + 2;
+    pickCached.set(`A${row}`, m && m.gioi_tinh === 'Nam' && m.vai_tro !== 'vo_dau' ? m.id : '');
+    pickCached.set(`B${row}`, m && m.gioi_tinh === 'Nu' ? m.id : '');
+    pickCached.set(`C${row}`, m && m.gioi_tinh === 'Nam' && m.vai_tro !== 'vo_dau' ? m.id : '');
+  }
+  files['xl/worksheets/sheet3.xml'] = strToU8(patchFormulaCached(strFromU8(files['xl/worksheets/sheet3.xml']), pickCached));
+
+  let guideXml = strFromU8(files['xl/worksheets/sheet1.xml']);
+  if (!guideXml.includes('<pageSetup')) {
+    guideXml = guideXml.replace(
+      '</worksheet>',
+      '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/><pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/></worksheet>',
+    );
+  }
+  if (!guideXml.includes('fitToPage="1"')) {
+    guideXml = guideXml.replace(/<sheetPr([^>]*)>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/>');
+    if (!guideXml.includes('<pageSetUpPr')) guideXml = guideXml.replace('<dimension', '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension');
+  }
+  files['xl/worksheets/sheet1.xml'] = strToU8(guideXml);
+
+  let workbook = strFromU8(files['xl/workbook.xml']);
+  workbook = workbook.replace(/(<sheet[^>]*name="Danh_sach_chon"[^>]*)\/>/, (whole, attrs: string) =>
+    attrs.includes('state=') ? whole : `${attrs} state="hidden"/>`,
+  );
+  files['xl/workbook.xml'] = strToU8(workbook);
+  return zipSync(files, { level: 6 });
+}
+
+export function branchFileName(sel: BranchSelection, meta: BranchExportMeta): string {
+  const d = meta.exportedAt;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const rootSlug =
+    sel.roots.length === 1
+      ? boDau(sel.roots[0].ho_ten).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      : `tu-doi-${sel.startDoi}`;
+  return `gia-pha-nhanh-${rootSlug}-doi${sel.startDoi}-${stamp}.xlsx`;
+}
+
+/** Tải file .xlsx xuống máy (trình duyệt). */
+export async function downloadBranchExcel(members: Member[], sel: BranchSelection, meta: BranchExportMeta): Promise<string> {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
+  const raw = await writeXlsxFile(buildBranchWorkbook(members, sel, meta)).toBlob();
+  const bytes = finalizeBranchWorkbook(new Uint8Array(await raw.arrayBuffer()), sel);
+  const blob = new Blob([bytes.buffer as ArrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const fileName = branchFileName(sel, meta);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return fileName;
+}

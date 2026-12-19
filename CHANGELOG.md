@@ -1,5 +1,13 @@
 # Nhật ký cập nhật
 
+## v1.2.0 — 19/12/2026
+- Nối chi đơn giản: đầu chi chưa nối, chọn bố/mẹ, xem trước, hoàn tác, cảnh báo trùng; người xác nhận ngay trong panel nối.
+- Nhập Excel mẫu vàng/xanh (Đời bắt đầu nhánh), xuất Excel theo chi/đời và tổng gia phả; màn Xuất nhập file dữ liệu gọn, Excel trên 5MB lưu CSV.
+- Xếp con mẹ cả bên trái, mẹ thứ bên phải (online + bản in).
+- Màu ô tích hiển thị cam/X → xanh lá/V.
+- Chống nhầm quan hệ: vợ/con dâu để trống Bố/Mẹ, con trai/con gái để trống Chồng, Cụ Tổ để trống cả ba; Bảng Excel nhanh khóa trống, công thức Kiểm tra và nhập Excel báo/bỏ qua ô điền nhầm.
+- Nâng cấp từ v1.1.0: sao lưu trước, không migration mới, deploy lại, dữ liệu/xác nhận giữ nguyên.
+
 ## v1.1.0 — 17/12/2026
 - Xếp thứ tự vợ lên/xuống, tự đánh số lại.
 - Bỏ tích hiển thị: ẩn cả phả đồ online và bản in, chỉ còn chi tiết quan hệ; danh sách ẩn trong In ấn.
