@@ -1,3 +1,9 @@
+## v1.2.2 — 19/12/2026
+- Giới tính tự nhảy theo Vai trò và khóa xanh trong Excel/Bảng Excel nhanh: Cụ Tổ/Con trai Nam, Con gái/Vợ/Con dâu Nữ.
+- Cột Kiểm tra tự báo trùng thứ tự vợ/con, ID bố/mẹ/chồng sai giới tính/vai trò/đời, khai bố/chồng sau con/vợ, năm mất trước năm sinh, năm tương lai, ngày giỗ âm sai.
+- Hướng dẫn khai theo từng nhà chồng → vợ → con; app tự sắp con theo mẹ rồi theo tuổi.
+- Dòng trống file mẫu bổ sung công thức Đời tự nhảy.
+
 # Nhật ký cập nhật
 
 ## v1.2.1 — 19/12/2026
