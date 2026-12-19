@@ -63,7 +63,9 @@ Danh sách ẩn trên phả đồ và file in trong mục In ấn:
 
 ### 1. Lấy mã nguồn
 
-Đăng nhập GitHub, bấm Fork ở góc trên phải để có bản riêng (cần bản này để Vercel tự cập nhật). Không dùng GitHub thì bấm Code > Download ZIP.
+**Họ cài lần đầu:** đăng nhập GitHub, bấm **Use this template** ở góc trên phải, đặt tên repo của họ mình để có bản riêng sạch, rồi Vercel nối với repo đó. Không dùng GitHub thì bấm Code > Download ZIP.
+
+> ⚠️ **Use this template chỉ dùng cho họ cài lần đầu.** Họ đã cài rồi **không** tạo repo mới bằng template, vì sẽ mất liên kết với dữ liệu và tùy chỉnh hiện có. Họ đã cài cập nhật theo mục "Cập nhật từ bản cũ" bên dưới: sao lưu trước, lấy code mới, giữ nguyên dữ liệu/custom/số đời đã nâng, chỉ chạy migration còn thiếu.
 
 ### 2. Tạo project Supabase
 
@@ -173,9 +175,9 @@ theo bản Supabase, chỉ cần thấy đủ 2 email và vai trò `admin`/`memb
 
 ## Cập nhật từ bản cũ
 
-Đã cài bản trước thì không cần cài lại và không mất dữ liệu/xác nhận:
+Đã cài bản trước thì không cần cài lại và không mất dữ liệu/xác nhận. **Không bấm Use this template** (chỉ dành họ cài lần đầu), cập nhật theo instruction giữ nguyên dữ liệu:
 1. Sao lưu dữ liệu hiện tại trước khi cập nhật.
-2. Lấy code mới (Fork tự cập nhật hoặc tải ZIP đè).
+2. Lấy code mới vào đúng repo hiện có của họ mình (hoặc tải ZIP đè), giữ nguyên dữ liệu/custom/số đời đã nâng.
 3. Trong SQL Editor chạy các migration còn thiếu theo đúng thứ tự số:
    `supabase/migrations/0001_nhap_lieu.sql` →
    `supabase/migrations/0002_xoa_anh.sql` →
