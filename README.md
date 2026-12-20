@@ -67,6 +67,8 @@ Danh sách ẩn trên phả đồ và file in trong mục In ấn:
 
 > ⚠️ **Use this template chỉ dùng cho họ cài lần đầu.** Họ đã cài rồi **không** tạo repo mới bằng template, vì sẽ mất liên kết với dữ liệu và tùy chỉnh hiện có. Họ đã cài cập nhật theo mục "Cập nhật từ bản cũ" bên dưới: sao lưu trước, lấy code mới, giữ nguyên dữ liệu/custom/số đời đã nâng, chỉ chạy migration còn thiếu.
 
+**Token GitHub (nếu dùng Muse/trợ lý để đẩy code):** khi tạo token truy cập GitHub, chọn hạn **1 năm** ngay từ đầu cho đỡ phải làm lại, chỉ cấp quyền repo của họ mình (đọc metadata, đọc/ghi code). Token chỉ lưu trong kho bảo mật/password manager, không gửi qua chat, không ghi vào code/file. Hết hạn thì GitHub gửi email báo trước: tạo lại (regenerate) token, cập nhật vào kho bảo mật, app và dữ liệu gia phả không mất gì.
+
 ### 2. Tạo project Supabase
 
 Tạo project mới của riêng dòng họ bạn, chọn vùng gần Việt Nam
