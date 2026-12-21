@@ -168,7 +168,10 @@ trên, không cần cấu hình thêm; nếu đặt `SUPABASE_URL` +
 `SUPABASE_SERVICE_ROLE_KEY` thì nó dùng khóa server. Nhắc giỗ qua email là tùy chọn: đặt
 thêm biến phía server `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
 `RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `CRON_SECRET` trên Vercel
-(tuyệt đối không tiền tố `VITE_`, không đưa vào code/repo).
+(tuyệt đối không tiền tố `VITE_`, không đưa vào code/repo). `CRON_SECRET`
+là bắt buộc cho nhắc giỗ: một chuỗi ngẫu nhiên dài tự đặt (ví dụ 32 ký tự),
+Vercel Cron tự gửi kèm khi gọi. Thiếu biến này thì nhắc giỗ không chạy, để
+người lạ không gọi được link gửi email.
 
 ### 7. Nạp dữ liệu mẫu, rồi nhập họ của bạn
 
@@ -220,6 +223,9 @@ theo bản Supabase, chỉ cần thấy đủ 2 email và vai trò `admin`/`memb
 5. Họ cài từ bản v1.0.0 đến v1.2.3 mà dùng ảnh khung in kèm theo: thêm biến
    `VITE_KHUNG_IN_CO_SAN_CHU` = `1` trên Vercel rồi Redeploy, bản in mới
    hết chữ chồng chữ. Không cần chạy SQL nào cho bước này.
+6. Họ đang bật nhắc giỗ qua email (từ v1.2.4): kiểm trên Vercel đã có biến
+   `CRON_SECRET` chưa; chưa có thì đặt một chuỗi ngẫu nhiên dài rồi Redeploy,
+   nếu không nhắc giỗ sẽ dừng.
 
 **Cài mới từ đầu:** chỉ chạy `supabase/schema.sql` (đã gộp đủ 0001–0003),
 không chạy thêm migration. **Bản cũ nâng cấp:** không chạy lại `schema.sql`,
