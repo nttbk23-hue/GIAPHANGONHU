@@ -1,5 +1,10 @@
 # Nhật ký cập nhật
 
+## Tài liệu 21/12/2026 (không đổi code, không migration)
+- README bước 4: thêm 2 dòng SQL bắt buộc gán vai trò `admin`/`member` và câu kiểm lại; nhắc tích Auto Confirm User. Thiếu bước này thì gõ đúng mật khẩu vẫn báo sai.
+- README bước 5–6: thêm biến `VITE_KHUNG_IN_CO_SAN_CHU=1` cho Vercel vì ảnh khung in kèm theo đã có sẵn chữ; thiếu biến thì bản in chữ chồng chữ.
+- Họ đã cài v1.0.0–v1.2.3: thêm biến đó trên Vercel rồi Redeploy; không cần chạy SQL.
+
 ## v1.2.3 — 19/12/2026
 - Màn cover đỏ tươi ánh vàng kim: 100 câu châm ngôn đạo hiếu thư pháp đen đổi mỗi lần mở, tiêu đề 2 dòng như chiếu thư chữ vàng kim viền đen, nút Vào xem gia phả.
 - Lịch giỗ đồng bộ điện thoại chọn theo từng người; giỗ sắp tới giữ banner bên trong app.

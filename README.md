@@ -93,9 +93,24 @@ dùng không phải gõ; có thể là địa chỉ tự đặt, không cần h�
 
 Ghi lại hai email này để điền ở bước 5. Hai email sẽ nằm trong mã chạy
 trên trình duyệt (ai mở trang cũng xem được), vì vậy đừng dùng email cá
-nhân nếu không muốn lộ. Tự đặt mật khẩu của riêng bạn (tối thiểu 6 ký tự). Bản này không có mật
-khẩu mặc định ở bất kỳ đâu. Gán vai trò bằng `app_metadata.role`
-(`admin` / `member`) cho từng tài khoản trong Authentication → Users.
+nhân nếu không muốn lộ. Tự đặt mật khẩu của riêng bạn: Thành viên tối thiểu
+6 ký tự, Admin nên từ 12 ký tự (email Admin ai cũng xem được nên chỉ còn mật
+khẩu bảo vệ quyền Admin). Bản này không có mật khẩu mặc định ở bất kỳ đâu.
+Khi bấm **Add user → Create new user**, nhớ tích **Auto Confirm User**
+(chưa xác nhận thì không đăng nhập được).
+
+**Gán vai trò (bắt buộc).** Màn hình Users không có ô sửa vai trò, phải chạy
+SQL. Mở **SQL Editor → New query**, dán 2 dòng dưới (thay 2 email bằng đúng
+email bạn vừa tạo, giữ dấu nháy đơn) rồi bấm Run. Mỗi dòng báo `1 row` là đúng:
+
+```sql
+update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'  where email = 'email-admin-cua-ban';
+update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"member"}' where email = 'email-thanh-vien-cua-ban';
+```
+
+Kiểm lại bằng câu: `select email, raw_app_meta_data->>'role' as vai_tro from auth.users;`
+phải thấy đủ `admin` và `member`. Chưa gán vai trò thì gõ đúng mật khẩu app
+vẫn báo "Mật khẩu không đúng".
 
 ### 5. Điền biến môi trường
 
@@ -108,10 +123,18 @@ VITE_SUPABASE_URL=
 VITE_SUPABASE_ANON_KEY=
 VITE_ADMIN_EMAIL=
 VITE_MEMBER_EMAIL=
+VITE_KHUNG_IN_CO_SAN_CHU=1
 ```
 
 Thiếu `VITE_ADMIN_EMAIL` hoặc `VITE_MEMBER_EMAIL` thì app báo "Chưa cấu
 hình" và không đăng nhập được.
+
+`VITE_KHUNG_IN_CO_SAN_CHU=1`: ảnh khung in kèm theo
+(`public/images/print-frame.webp`) đã in sẵn chữ "GIA PHẢ DÒNG TỘC" và hai
+câu đối, nên phải đặt `1` để app không vẽ thêm tiêu đề và câu đối đè lên.
+Thiếu biến này thì bản in bị chữ chồng chữ. Chỉ để trống khi bạn đổi sang
+ảnh khung trơn không chữ (khi đó app tự vẽ tiêu đề "Gia phả họ …" và câu
+đối lấy từ phần cài đặt của Admin).
 
 ### 6. Chạy thử và deploy Vercel
 
@@ -121,9 +144,11 @@ npm run dev      # xem thử trên máy
 npm run build    # bản triển khai
 ```
 
-Deploy lên Vercel: import thư mục này thành project mới, đặt bốn biến môi
+Deploy lên Vercel: import thư mục này thành project mới, đặt năm biến môi
 trường `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ADMIN_EMAIL`,
-`VITE_MEMBER_EMAIL` ở mục Environment Variables (Production), rồi Deploy.
+`VITE_MEMBER_EMAIL`, `VITE_KHUNG_IN_CO_SAN_CHU` (giá trị `1`) ở mục
+Environment Variables (Production), rồi Deploy. Vercel không đọc file
+`.env.example`, nên biến nào cũng phải tự gõ vào Vercel.
 Muốn Admin đổi mật khẩu ngay trong app và keep-alive chạy bằng khóa server
 thì đặt thêm hai biến phía server `SUPABASE_URL` +
 `SUPABASE_SERVICE_ROLE_KEY` (không tiền tố `VITE_`). Trước khi deploy
@@ -153,8 +178,10 @@ thêm biến phía server `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
   đúng 23 cột của file mẫu, kiểm tra bằng
   `node scripts/validate-csv.mjs <file.csv>`, rồi đăng nhập Admin và nhập
   qua giao diện (có màn hình So sánh trước khi lưu).
-- Ảnh kèm theo là bản không chữ; thay bằng ảnh của dòng họ bạn trong
-  `public/images/`, `public/icon-192.png`, `public/icon-512.png`.
+- Ảnh khung in kèm theo đã có sẵn chữ "GIA PHẢ DÒNG TỘC" và câu đối (xem
+  biến `VITE_KHUNG_IN_CO_SAN_CHU` ở bước 5). Muốn dùng ảnh riêng của dòng họ
+  thì thay trong `public/images/`, `public/icon-192.png`, `public/icon-512.png`;
+  ảnh khung mới không có chữ thì để trống biến đó và Redeploy.
 
 ## Đăng nhập
 
@@ -167,12 +194,13 @@ Admin thấy), bắt buộc xác nhận mật khẩu Admin hiện tại; mật k
 không được trùng mật khẩu Thành viên. Quên mật khẩu Admin thì đặt lại trong
 Supabase Dashboard (Authentication → Users).
 
-Đăng nhập báo sai mật khẩu dù đã tạo tài khoản: kiểm tra 4 điểm — (1) Vercel
-`VITE_ADMIN_EMAIL`/`VITE_MEMBER_EMAIL` phải khớp đúng từng ký tự email trong
-Supabase Authentication → Users của cùng project; (2) sửa env xong phải
-Redeploy trên Vercel mới có hiệu lực; (3) mật khẩu gõ phải đúng mật khẩu đã
-đặt khi tạo user, không phải mật khẩu Vercel/Supabase; (4) không nhầm project
-Supabase/Vercel. Giao diện Authentication → Users có thể khác ảnh hướng dẫn
+Đăng nhập báo sai mật khẩu dù đã tạo tài khoản: kiểm tra 5 điểm — (1) đã
+chạy SQL gán vai trò ở bước 4 chưa (chạy câu `select` kiểm lại, phải thấy
+`admin` và `member`); (2) Vercel `VITE_ADMIN_EMAIL`/`VITE_MEMBER_EMAIL` phải
+khớp đúng từng ký tự email trong Supabase Authentication → Users của cùng
+project; (3) sửa env xong phải Redeploy trên Vercel mới có hiệu lực; (4) mật
+khẩu gõ phải đúng mật khẩu đã đặt khi tạo user, không phải mật khẩu
+Vercel/Supabase; (5) không nhầm project Supabase/Vercel. Giao diện Authentication → Users có thể khác ảnh hướng dẫn
 theo bản Supabase, chỉ cần thấy đủ 2 email và vai trò `admin`/`member`.
 
 ## Cập nhật từ bản cũ
@@ -189,6 +217,9 @@ theo bản Supabase, chỉ cần thấy đủ 2 email và vai trò `admin`/`memb
    chạy đủ cả ba theo thứ tự trên.
 4. Đặt thêm biến server ở bước 6 nếu chưa có, rồi deploy lại và kiểm tra
    số người, số đã xác nhận còn nguyên.
+5. Họ cài từ bản v1.0.0 đến v1.2.3 mà dùng ảnh khung in kèm theo: thêm biến
+   `VITE_KHUNG_IN_CO_SAN_CHU` = `1` trên Vercel rồi Redeploy, bản in mới
+   hết chữ chồng chữ. Không cần chạy SQL nào cho bước này.
 
 **Cài mới từ đầu:** chỉ chạy `supabase/schema.sql` (đã gộp đủ 0001–0003),
 không chạy thêm migration. **Bản cũ nâng cấp:** không chạy lại `schema.sql`,
