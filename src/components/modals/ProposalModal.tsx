@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Lock, Search, Send, UserPlus, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, LocateFixed, Lock, Search, Send, UserPlus, X } from 'lucide-react';
 import { PasswordInput } from '../common/PasswordInput';
 import { UpdateGuide } from './UpdateGuide';
 import { HelpButton } from './Guide';
 import { PersonRow } from '../common/PersonPicker';
 import { TRO_GIUP_THEO_O } from '../../content/huongDan';
-import { buildPersonIndex, lineageText, sameNameInDoi } from '../../utils/lineage';
+import { buildPersonIndex, lineageText, safeMapLink, sameNameInDoi } from '../../utils/lineage';
+import { buildGoogleMapsLink, getCurrentGpsPosition, parseMapCoords } from '../../utils/moPhan';
 import { OrderNumberInput } from '../common/OrderNumberInput';
 import { identityChangeWarnings, kiemNam, normalizeHoTen, rankMemberSearch } from '../../utils/genealogyRules';
 import {
@@ -55,6 +56,8 @@ interface ProposalModalProps {
   initialSenderName?: string;
   /** Ghi chú điền sẵn (vd quan hệ tự khai ở trang xác nhận). */
   initialNote?: string;
+  /** Link bản đồ điền sẵn (khi bấm "Gắn định vị GPS" từ mục Mộ phần). */
+  initialLinkBanDo?: string;
 }
 
 const EDITABLE_PROFILE_FIELDS: CsvColumnKey[] = [
@@ -99,6 +102,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
   editOnly = false,
   initialSenderName,
   initialNote,
+  initialLinkBanDo,
 }) => {
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
@@ -115,6 +119,8 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
   const [note, setNote] = useState('');
   const [draft, setDraft] = useState<Record<string, string | number>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [gpsError, setGpsError] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   // Bước chọn người: mở chung (không có targetMember) thì tìm/chọn tên
   // hoặc thêm mới trước, không mặc định Cụ Tổ. Mở từ chi tiết một người
@@ -222,10 +228,11 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
       initKeyRef.current = '';
       return;
     }
-    const key = `${targetMember?.id ?? 'pick'}|${initialMode}|${editOnly ? 'editOnly' : ''}|${startWithAdd ? 'add' : ''}`;
+    const key = `${targetMember?.id ?? 'pick'}|${initialMode}|${editOnly ? 'editOnly' : ''}|${startWithAdd ? 'add' : ''}|${initialLinkBanDo ?? ''}`;
     if (initKeyRef.current === key) return;
     initKeyRef.current = key;
     setErrorMsg('');
+    setGpsError('');
     setNote(initialNote?.trim() ?? '');
     if (initialSenderName?.trim()) setSenderName(initialSenderName.trim());
     setPickedMember(null);
@@ -246,11 +253,15 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     setStep('form');
     setMode(startMode);
     setReqType(startMode === 'edit' ? 'CAP_NHAT_MOI' : 'THEM_NGUOI');
-    setDraft(buildDraft(targetMember, startMode));
+    const nextDraft = buildDraft(targetMember, startMode);
+    if (startMode === 'edit' && initialLinkBanDo) {
+      nextDraft.link_ban_do = initialLinkBanDo;
+    }
+    setDraft(nextDraft);
     // buildDraft đọc allMembers/generateNextMemberId tại thời điểm mở;
     // không chạy lại khi dữ liệu realtime đổi để tránh mất nội dung đang gõ.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, targetMember, initialMode, editOnly, startWithAdd]);
+  }, [open, targetMember, initialMode, editOnly, startWithAdd, initialLinkBanDo]);
 
   const existingPendingForTarget = useMemo(() => {
     if (!activeMember) return [];
@@ -1015,6 +1026,68 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                           <option value="con_song">Còn sống</option>
                           <option value="da_mat">Đã mất</option>
                         </select>
+                      ) : col === 'link_ban_do' ? (
+                        <div>
+                          <div className="flex flex-wrap gap-2">
+                            <input
+                              type="url"
+                              inputMode="url"
+                              value={String(draft[col] ?? '')}
+                              onChange={(e) => {
+                                setGpsError('');
+                                setDraft((prev) => ({ ...prev, [col]: e.target.value }));
+                              }}
+                              placeholder="https://maps.app.goo.gl/... hoặc tọa độ 21.0285, 105.8048"
+                              className={`flex-1 min-w-[180px] px-3 py-1.5 border rounded-lg bg-white ${
+                                isChanged ? 'border-amber-500 bg-amber-50/40' : 'border-stone-300'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              disabled={gpsBusy}
+                              onClick={async () => {
+                                setGpsBusy(true);
+                                setGpsError('');
+                                try {
+                                  const pos = await getCurrentGpsPosition();
+                                  const url = buildGoogleMapsLink(pos.lat, pos.lng);
+                                  setDraft((prev) => ({ ...prev, link_ban_do: url }));
+                                } catch (err) {
+                                  setGpsError(err instanceof Error ? err.message : String(err));
+                                } finally {
+                                  setGpsBusy(false);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-semibold cursor-pointer disabled:opacity-50 shrink-0"
+                            >
+                              <LocateFixed className="w-4 h-4" />
+                              {gpsBusy ? 'Đang lấy GPS…' : 'Lấy GPS hiện tại'}
+                            </button>
+                          </div>
+                          {(() => {
+                            const raw = String(draft[col] ?? '').trim();
+                            const coords = raw && !safeMapLink(raw) ? parseMapCoords(raw) : null;
+                            if (!coords) return null;
+                            return (
+                              <div className="mt-1 flex items-center gap-2 text-xs text-amber-800">
+                                <span>Đã nhận diện tọa độ GPS.</span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDraft((prev) => ({
+                                      ...prev,
+                                      link_ban_do: buildGoogleMapsLink(coords.lat, coords.lng),
+                                    }))
+                                  }
+                                  className="underline font-semibold cursor-pointer"
+                                >
+                                  Chuyển thành link Google Maps
+                                </button>
+                              </div>
+                            );
+                          })()}
+                          {gpsError ? <p className="mt-1 text-xs text-rose-700">{gpsError}</p> : null}
+                        </div>
                       ) : col === 'ghi_chu' ? (
                         <textarea
                           rows={2}

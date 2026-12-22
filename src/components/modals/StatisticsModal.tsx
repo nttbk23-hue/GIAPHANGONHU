@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { X, BarChart3 } from 'lucide-react';
 import type { Member } from '../../types/genealogy';
+import { computeBenNgoaiIds } from '../../utils/lineage';
 
 interface Props {
   open: boolean;
@@ -23,15 +24,18 @@ function martyrYears(m: Member): string {
 
 export function StatisticsModal({ open, onClose, members }: Props) {
   const stats = useMemo(() => {
+    const benNgoaiIds = computeBenNgoaiIds(members);
     const byGeneration = new Map<number, { xuat_dinh: number; vo_dau: number; con_gai: number }>();
     let total = 0;
     let alive = 0;
     let deceased = 0;
+    let benNgoaiCount = 0;
     const martyrs: Member[] = [];
     for (const m of members) {
       total++;
       if (m.trang_thai === 'con_song') alive++;
       else deceased++;
+      if (benNgoaiIds.has(m.id)) benNgoaiCount++;
       if (isMartyr(m)) martyrs.push(m);
       if (!byGeneration.has(m.doi)) {
         byGeneration.set(m.doi, { xuat_dinh: 0, vo_dau: 0, con_gai: 0 });
@@ -46,6 +50,7 @@ export function StatisticsModal({ open, onClose, members }: Props) {
       total,
       alive,
       deceased,
+      benNgoaiCount,
       martyrs,
       byGeneration: [...byGeneration.entries()].sort((a, b) => a[0] - b[0]),
     };
@@ -94,6 +99,11 @@ export function StatisticsModal({ open, onClose, members }: Props) {
               <div className="text-xs font-medium text-red-700">Liệt sỹ</div>
             </div>
           </div>
+          {stats.benNgoaiCount > 0 ? (
+            <p className="mt-3 text-xs text-amber-800 font-medium">
+              Trong đó có <b>{stats.benNgoaiCount}</b> thành viên thuộc <b>Bên ngoại</b> (con cháu của con gái).
+            </p>
+          ) : null}
 
           {stats.martyrs.length > 0 && (
             <div className="mt-4 rounded-xl border border-red-200 bg-red-50/60 p-3">

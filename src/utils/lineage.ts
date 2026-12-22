@@ -265,3 +265,30 @@ export function safeMapLink(value: string): string {
   const v = String(value ?? '').trim();
   return /^https:\/\/[^\s]+$/i.test(v) ? v : '';
 }
+
+/**
+ * Con của con gái (và các thế hệ con cháu đi qua đường con gái) được tính là Bên ngoại.
+ * Bản thân người `con_gai` thuộc dòng chính vẫn là Con gái; con cháu của bà (và vợ của con cháu đó) là Bên ngoại.
+ */
+export function isBenNgoai(member: Member, byId: Map<string, Member>): boolean {
+  const seen = new Set<string>([member.id]);
+  let parentId = member.vai_tro === 'vo_dau' ? member.id_chong || member.id_bo : member.id_bo || member.id_me;
+  while (parentId && !seen.has(parentId)) {
+    seen.add(parentId);
+    const parent = byId.get(parentId);
+    if (!parent) break;
+    if (parent.vai_tro === 'con_gai') return true;
+    parentId = parent.vai_tro === 'vo_dau' ? parent.id_chong || parent.id_bo : parent.id_bo || parent.id_me;
+  }
+  return false;
+}
+
+/** Tập hợp ID các thành viên thuộc Bên ngoại (con cháu của con gái). */
+export function computeBenNgoaiIds(members: Member[]): Set<string> {
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const out = new Set<string>();
+  for (const m of members) {
+    if (isBenNgoai(m, byId)) out.add(m.id);
+  }
+  return out;
+}

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Gia Phả Dòng Tộc",
-  "short_name": "Gia Phả Dòng Tộc",
-  "description": "Ứng dụng quản lý và tra cứu gia phả dòng tộc Dòng Tộc dạng Org Chart real-time",
+  "name": "Gia Phả Họ Ngô Như",
+  "short_name": "Gia Phả Ngô Như",
+  "description": "Ứng dụng quản lý và tra cứu gia phả họ Ngô Như dạng cây trực quan",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

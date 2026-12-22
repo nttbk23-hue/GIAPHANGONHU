@@ -65,16 +65,16 @@ import {
 } from '../utils/gioReminder';
 
 // Khóa localStorage của bản mẫu.
-const LS_MEMBERS_KEY = 'gia_pha_mau_members_v3';
-const LS_REQUESTS_KEY = 'gia_pha_mau_requests_v3';
-const LS_SETTINGS_KEY = 'gia_pha_mau_settings_v2';
-const LS_ROLE_KEY = 'gia_pha_mau_role_v1';
+const LS_MEMBERS_KEY = 'gia_pha_ngo_members_v1';
+const LS_REQUESTS_KEY = 'gia_pha_ngo_requests_v1';
+const LS_SETTINGS_KEY = 'gia_pha_ngo_settings_v1';
+const LS_ROLE_KEY = 'gia_pha_ngo_role_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   id: 'default',
   reminder_email: '',
   reminder_days_before: 3,
-  ten_ho: 'MẪU',
+  ten_ho: 'NGÔ',
   cau_doi_trai: 'Phúc Đức Tổ Tiên Gieo Trồng Từ Kiếp Trước',
   cau_doi_phai: 'Nhân Tâm Con Cháu Bồi Đắp Mãi Về Sau',
 };
@@ -88,7 +88,7 @@ function normalizeSettings(row: any): AppSettings {
     id: 'default',
     reminder_email: typeof row?.reminder_email === 'string' ? row.reminder_email : '',
     reminder_days_before: Number.isFinite(days) ? Math.min(30, Math.max(0, Math.round(days))) : 3,
-    ten_ho: !rawTenHo ? 'MẪU' : rawTenHo,
+    ten_ho: !rawTenHo ? 'NGÔ' : rawTenHo,
     cau_doi_trai: typeof row?.cau_doi_trai === 'string' ? row.cau_doi_trai : 'Phúc Đức Tổ Tiên Gieo Trồng Từ Kiếp Trước',
     cau_doi_phai: typeof row?.cau_doi_phai === 'string' ? row.cau_doi_phai : 'Nhân Tâm Con Cháu Bồi Đắp Mãi Về Sau',
     updated_at: row?.updated_at,
@@ -367,7 +367,9 @@ export function useGenealogyStore() {
     return DEFAULT_SETTINGS;
   });
 
-  const [role, setRoleState] = useState<UserRole>('guest');
+  // Mặc định mọi người đều có thể xem và đề xuất ('member'), không cần đăng nhập.
+  // Chỉ Admin đăng nhập mới có quyền xác nhận, duyệt đề xuất và sửa trực tiếp.
+  const [role, setRoleState] = useState<UserRole>('member');
 
   const [editTabUnlocked, setEditTabUnlocked] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
@@ -447,12 +449,13 @@ export function useGenealogyStore() {
   }, []);
 
 
-  // Lệnh 004: quyền lấy từ phiên Supabase Auth (app_metadata.role).
+  // Lấy phiên Admin từ Supabase Auth (app_metadata.role === 'admin').
+  // Không đăng nhập thì mặc định là 'member' (xem + gửi đề xuất), không khóa cổng.
   useEffect(() => {
     if (!supabase) return;
     const applySession = (session: { user?: { app_metadata?: Record<string, unknown> } } | null) => {
       const r = session?.user?.app_metadata?.role;
-      setRoleState(r === 'admin' || r === 'member' ? r : 'guest');
+      setRoleState(r === 'admin' ? 'admin' : 'member');
       if (r !== 'admin') setEditTabUnlocked(false);
     };
     supabase.auth.getSession().then(({ data }) => applySession(data.session));
@@ -1557,7 +1560,8 @@ export function useGenealogyStore() {
    */
   const checkAdminPassword = useCallback(
     async (password?: string): Promise<boolean> => {
-      if (role !== 'admin' || !supabase) return false;
+      if (role !== 'admin') return false;
+      if (!supabase) return true;
       const pw = (password ?? '').trim();
       if (!pw) return false;
       const { data: userData } = await supabase.auth.getUser();
@@ -1572,8 +1576,8 @@ export function useGenealogyStore() {
 
   const logout = useCallback(async () => {
     if (supabase) await supabase.auth.signOut();
-    setRole('guest');
-    showToast('Đã đăng xuất, phả đồ đã khóa lại.', 'info');
+    setRole('member');
+    showToast('Đã đăng xuất quyền Admin. Chế độ xem & đề xuất vẫn mở.', 'info');
   }, [setRole, showToast]);
 
   // Lưu app_settings lên Supabase (hoặc local). Nếu cột nhắc giỗ chưa có

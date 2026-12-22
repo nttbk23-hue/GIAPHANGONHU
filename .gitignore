@@ -16,3 +16,4 @@ data/*
 *.xlsx
 !public/mau/mau-nhap-gia-pha.xlsx
 *.xls
+.vercel

@@ -26,6 +26,7 @@ export function useAppModals() {
     senderName?: string;
     senderRelation?: string;
     startWithAdd?: boolean;
+    initialLinkBanDo?: string;
   }>({ open: false, member: null, mode: 'edit' });
   const [directEditState, setDirectEditState] = useState<{
     open: boolean;

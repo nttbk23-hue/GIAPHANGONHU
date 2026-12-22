@@ -1,12 +1,13 @@
 import { HelpButton } from '../modals/Guide';
 import { TRO_GIUP_THEO_O } from '../../content/huongDan';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Save, Trash2, X } from 'lucide-react';
+import { LocateFixed, Save, Trash2, X } from 'lucide-react';
 import { CSV_COLUMNS, CsvColumnKey, FIELD_LABELS, Member, VAI_TRO_LABELS, isHiddenProfileField, isContactField, showsContactInfo, showsHusbandInfo } from '../../types/genealogy';
 import { applyHoTenUpper, identityChangeWarnings, isRootRoleGenderChange, kiemNam } from '../../utils/genealogyRules';
 import { OrderNumberInput } from '../common/OrderNumberInput';
 import { PersonPicker } from '../common/PersonPicker';
 import { buildPersonIndex, readTenBoMarker, removeTenBoMarker, safeMapLink, sameNameInDoi } from '../../utils/lineage';
+import { buildGoogleMapsLink, getCurrentGpsPosition, parseMapCoords } from '../../utils/moPhan';
 
 // Lệnh 013: tầng 1 = phần cần cho cây (luôn hiện); tầng 2 = thông tin thêm.
 const TIER1_COLUMNS: CsvColumnKey[] = [
@@ -57,6 +58,8 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
 }) => {
   const [draft, setDraft] = useState<Member | null>(null);
   const [saving, setSaving] = useState(false);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [gpsError, setGpsError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmedBy, setConfirmedBy] = useState('');
   const [bypassReasons, setBypassReasons] = useState<Record<string, string>>({});
@@ -67,6 +70,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   useEffect(() => {
     if (open && member) {
       setDraft({ ...member });
+      setGpsError('');
       setConfirmDelete(false);
       setConfirmedBy('');
       setBypassReasons({});
@@ -326,19 +330,65 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
               }
 
               if (col === 'link_ban_do') {
-                const bad = draft.link_ban_do.trim() !== '' && !safeMapLink(draft.link_ban_do);
+                const rawVal = draft.link_ban_do.trim();
+                const parsedCoords = rawVal && !safeMapLink(rawVal) ? parseMapCoords(rawVal) : null;
+                const bad = rawVal !== '' && !safeMapLink(rawVal);
                 return (
                   <div key={col} className="sm:col-span-3">
                     <label className="block font-bold text-stone-700 mb-1">{label}{fieldHelp(col)}</label>
-                    <input
-                      type="url"
-                      inputMode="url"
-                      value={draft.link_ban_do}
-                      placeholder="https://maps.app.goo.gl/... (dán link chia sẻ vị trí mộ)"
-                      onChange={(e) => setDraft((prev) => (prev ? { ...prev, link_ban_do: e.target.value } : prev))}
-                      className={`w-full px-2.5 py-1.5 border rounded-lg bg-white ${bad ? 'border-rose-500' : 'border-stone-300'}`}
-                    />
-                    {bad ? <p className="mt-1 text-rose-700">Chỉ nhận link bắt đầu bằng https:// — link khác sẽ không được lưu.</p> : null}
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="url"
+                        inputMode="url"
+                        value={draft.link_ban_do}
+                        placeholder="https://maps.app.goo.gl/... hoặc tọa độ 21.0285, 105.8048"
+                        onChange={(e) => {
+                          setGpsError('');
+                          setDraft((prev) => (prev ? { ...prev, link_ban_do: e.target.value } : prev));
+                        }}
+                        className={`flex-1 min-w-[200px] px-2.5 py-1.5 border rounded-lg bg-white ${bad ? 'border-rose-500' : 'border-stone-300'}`}
+                      />
+                      <button
+                        type="button"
+                        disabled={gpsBusy}
+                        onClick={async () => {
+                          setGpsBusy(true);
+                          setGpsError('');
+                          try {
+                            const pos = await getCurrentGpsPosition();
+                            const url = buildGoogleMapsLink(pos.lat, pos.lng);
+                            setDraft((prev) => (prev ? { ...prev, link_ban_do: url } : prev));
+                          } catch (err) {
+                            setGpsError(err instanceof Error ? err.message : String(err));
+                          } finally {
+                            setGpsBusy(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-semibold cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        <LocateFixed className="w-4 h-4" />
+                        {gpsBusy ? 'Đang lấy GPS…' : 'Lấy GPS hiện tại'}
+                      </button>
+                    </div>
+                    {parsedCoords ? (
+                      <div className="mt-1 flex items-center gap-2 text-amber-800">
+                        <span>Đã nhận diện tọa độ GPS.</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((prev) =>
+                              prev ? { ...prev, link_ban_do: buildGoogleMapsLink(parsedCoords.lat, parsedCoords.lng) } : prev,
+                            )
+                          }
+                          className="underline font-semibold cursor-pointer"
+                        >
+                          Chuyển thành link Google Maps
+                        </button>
+                      </div>
+                    ) : bad ? (
+                      <p className="mt-1 text-rose-700">Chỉ nhận link bắt đầu bằng https:// hoặc tọa độ dạng 21.0285, 105.8048.</p>
+                    ) : null}
+                    {gpsError ? <p className="mt-1 text-rose-700">{gpsError}</p> : null}
                   </div>
                 );
               }

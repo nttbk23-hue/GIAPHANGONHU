@@ -54,7 +54,7 @@ import { useAppModals } from './hooks/useAppModals';
 import { CsvColumnKey, Member, MemberChange } from './types/genealogy';
 import { detectDataWarnings, hasOcrWarningText, rankMemberSearch } from './utils/genealogyRules';
 import { UpdateGuide } from './components/modals/UpdateGuide';
-import { ManChaoDaoHieu, danhDauDaXemChao, useCauDaoHieu } from './components/common/ManChaoDaoHieu';
+import { ManChaoDaoHieu, useCauDaoHieu } from './components/common/ManChaoDaoHieu';
 import { motherConfirmNote } from './utils/motherProposal';
 import { encodeWifeOrder, WIFE_ORDER_CHANGE_FIELD, WIFE_ORDER_REQUEST_TYPE, wivesOfHusband } from './utils/wifeOrder';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
@@ -418,54 +418,7 @@ export function App() {
     });
   };
 
-  // Password gate: guests must enter the member/admin password before seeing
-  // any genealogy data (tree, stats, search, calendars). Passwords are checked
-  // client-side by the store (serverless auth is a later step).
-  if (store.role === 'guest') {
-    return (
-      <div className="h-dvh w-screen flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,#fff3d6_0%,#f7ead0_55%,#ecd9ae_100%)] text-stone-900 px-4">
-        <div className="relative w-full max-w-xl">
-          <img
-            src="/images/ui-title-banner.png"
-            alt="Gia phả dòng tộc"
-            className="w-full h-auto rounded-xl shadow-lg border-2 border-amber-700/40"
-          />
-        </div>
-        <div className="cover-do-vang-kim mt-6 max-w-md w-full rounded-3xl p-7 sm:p-8 text-center">
-          <h1 className="chu-vang-kim font-chieu-thu uppercase leading-none">
-            <span className="block text-[2rem] sm:text-4xl tracking-[0.06em]">GIA PHẢ DÒNG TỘC</span>
-            {store.settings.ten_ho?.trim() ? (
-              <span className="mt-1.5 block text-4xl sm:text-5xl tracking-[0.1em]">
-                HỌ {store.settings.ten_ho.trim().toLocaleUpperCase('vi-VN')}
-              </span>
-            ) : null}
-          </h1>
-          <p className="font-thu-phap mt-4 text-[2rem] sm:text-4xl font-bold leading-snug text-black [text-shadow:0_1px_0_rgba(255,220,140,0.45)]">
-            “{cauDaoHieu}”
-          </p>
-          <button
-            type="button"
-            onClick={() => { danhDauDaXemChao(); setLoginModalOpen(true); }}
-            className="nut-vao-gia-pha mt-7 w-full min-h-[52px] rounded-2xl px-6 py-3 cursor-pointer transition"
-          >
-            <span className="chu-vang-kim text-lg font-extrabold tracking-wide">Vào xem gia phả</span>
-          </button>
-          <p className="mt-4 text-xs sm:text-[13px] font-medium text-amber-100/95">
-            Đăng nhập bằng mật khẩu Thành Viên hoặc Admin
-          </p>
-        </div>
-        <LoginModal
-          open={loginModalOpen}
-          currentRole={store.role}
-          onLogin={store.loginWithPassword}
-          onLogout={store.logout}
-          onClose={() => setLoginModalOpen(false)}
-        />
-      </div>
-    );
-  }
-
-  // Trang xác nhận theo chi (đã qua cổng mật khẩu ở trên).
+  // Trang xác nhận theo chi.
   if (confirmationRootId) {
     return (
       <div className="min-h-dvh bg-[#fdf8ef]">
@@ -530,8 +483,8 @@ export function App() {
       <ManChaoDaoHieu cau={cauDaoHieu} tenHo={store.settings.ten_ho} />
       {/* Top Heritage Header */}
       <header
-        className={`sticky top-0 bg-gradient-to-r from-red-950 via-red-900 to-red-950 text-amber-50 border-b-2 border-amber-500/60 px-3 sm:px-5 shadow-md shrink-0 z-30 ${
-          headerCollapsed ? 'py-1.5' : 'py-2 sm:py-2.5'
+        className={`sticky top-0 bg-gradient-to-r from-red-950 via-red-900 to-red-950 text-amber-50 border-b-2 border-amber-500/60 px-3 sm:px-5 shadow-md shrink-0 z-30 pt-[max(0.375rem,env(safe-area-inset-top))] ${
+          headerCollapsed ? 'pb-1.5' : 'pb-2 sm:pb-2.5'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -814,29 +767,17 @@ export function App() {
             {/* ADMIN EXCLUSIVE CONTROLS (Strictly hidden from Guest & Member!) */}
             {store.role === 'admin' && (
               <>
-                {/* FIFO Approval Queue & Password Config */}
                 <button
                   type="button"
                   onClick={() => { setApprovalInitialTab('PENDING'); setApprovalModalOpen(true); }}
                   className="relative px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                  title="Phê duyệt hàng chờ FIFO & Đổi mật khẩu"
+                  title="Phê duyệt hàng chờ đề xuất"
                 >
                   <Bell className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Duyệt</span>
                   <span className="px-1.5 py-0.2 rounded-full bg-red-900 text-white text-[10px]">
                     {store.pendingOnly.length + anhChoXoa(store.media).length}
                   </span>
-                </button>
-
-                {/* 16/12/2026 anh Hán: nút riêng mở thẳng Đổi mật khẩu cả hai */}
-                <button
-                  type="button"
-                  onClick={() => { setApprovalInitialTab('PASSWORDS'); setApprovalModalOpen(true); }}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                  title="Đổi mật khẩu Admin hoặc Thành viên (xác nhận mật khẩu Admin hiện tại)"
-                >
-                  <KeyRound className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Đổi mật khẩu</span>
                 </button>
 
                 {/* Nhật ký sửa tổng (kể cả Admin) */}
@@ -887,27 +828,19 @@ export function App() {
               <Smartphone className="w-4 h-4" />
             </button>
 
-            {/* Role Badge / Login Switcher */}
+            {/* Nút đăng nhập Admin (chỉ Admin cần đăng nhập để duyệt/xác nhận) */}
             <button
               type="button"
               onClick={() => setLoginModalOpen(true)}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 border transition cursor-pointer ${
                 store.role === 'admin'
                   ? 'bg-emerald-400 text-emerald-950 border-emerald-200'
-                  : store.role === 'member'
-                    ? 'bg-sky-300 text-sky-950 border-sky-200'
-                    : 'bg-black/30 hover:bg-black/45 text-amber-100 border-amber-300/30'
+                  : 'bg-black/30 hover:bg-black/45 text-amber-100 border-amber-300/30'
               }`}
+              title={store.role === 'admin' ? 'Đang ở quyền Admin (bấm để đăng xuất)' : 'Đăng nhập Admin để duyệt & xác nhận'}
             >
               <KeyRound className="w-3.5 h-3.5" />
-              <span>
-                {store.role === 'admin'
-                  ? 'Admin'
-                  : store.role === 'member'
-                    ? 'Thành viên'
-                    : 'Khách'}
-              </span>
-              <ChevronDown className="w-3 h-3" />
+              <span>{store.role === 'admin' ? 'Admin' : 'Đăng nhập Admin'}</span>
             </button>
           </div>
         </div>
@@ -1235,6 +1168,60 @@ export function App() {
       )}
       </ErrorBoundary>
 
+      {/* Thanh điều hướng dưới cùng tối ưu cho điện thoại (WebApp) */}
+      <nav
+        aria-label="Điều hướng nhanh trên điện thoại"
+        className="sm:hidden shrink-0 bg-white/95 backdrop-blur border-t border-amber-200 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-0.5 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.06)]"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('ORG_CHART')}
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+            activeTab === 'ORG_CHART' ? 'text-red-900 bg-amber-100/90' : 'text-stone-600 hover:bg-stone-100'
+          }`}
+        >
+          <FolderTree className="w-4 h-4" />
+          <span>Sơ đồ</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setLunarModalOpen(true)}
+          className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold text-stone-700 hover:bg-stone-100 transition cursor-pointer"
+        >
+          <Calendar className="w-4 h-4 text-red-800" />
+          <span>Lịch giỗ</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setKinshipInitialMember(null);
+            setKinshipModalOpen(true);
+          }}
+          className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold text-stone-700 hover:bg-stone-100 transition cursor-pointer"
+        >
+          <Users className="w-4 h-4 text-red-800" />
+          <span>Xưng hô</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPrintModalOpen(true)}
+          className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold text-stone-700 hover:bg-stone-100 transition cursor-pointer"
+        >
+          <Printer className="w-4 h-4 text-red-800" />
+          <span>In ấn</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('ADMIN_EDITOR')}
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+            activeTab === 'ADMIN_EDITOR' ? 'text-red-900 bg-amber-100/90' : 'text-stone-600 hover:bg-stone-100'
+          }`}
+        >
+          <Wrench className="w-4 h-4" />
+          <span>Sửa/Nối</span>
+        </button>
+      </nav>
+
       {/* Side Drawer / Bottom Sheet for Member Details */}
       <MemberDetailDrawer
         key={selectedMember?.id ?? 'none'}
@@ -1344,8 +1331,18 @@ export function App() {
         onClose={() => setSelectedMemberId(null)}
         onNavigateToMember={(m) => jumpAndFocusMember(m, true)}
         onFocusSubtree={(id) => setFocusedRootId(id)}
-        onOpenProposalModal={(member, mode = 'edit') =>
-          setProposalState({ open: true, member, mode })
+        onOpenProposalModal={(member, mode = 'edit', initialLinkBanDo) =>
+          setProposalState({ open: true, member, mode, initialLinkBanDo })
+        }
+        onSaveGraveLocation={
+          store.role === 'admin'
+            ? async (member, linkBanDo) => {
+                await store.adminUpdateMembers(
+                  [{ ...member, link_ban_do: linkBanDo }],
+                  `Gắn định vị mộ phần cho ${member.ho_ten}`,
+                );
+              }
+            : undefined
         }
         onOpenDirectAdminEdit={(member) =>
           setDirectEditState({ open: true, member, isNew: false })
@@ -1451,6 +1448,7 @@ export function App() {
         onSubmitProposal={store.submitPendingRequest}
         onClose={() => setProposalState({ open: false, member: null, mode: 'edit' })}
         startWithAdd={proposalState.startWithAdd === true}
+        initialLinkBanDo={proposalState.initialLinkBanDo}
         onSubmitted={(member) => {
           const fresh = store.members.find((m) => m.id === member.id) ?? member;
           jumpAndFocusMember(fresh, true);
@@ -1533,6 +1531,7 @@ export function App() {
           />
         </>
       )}
+
       <LoginModal
         open={loginModalOpen}
         currentRole={store.role}

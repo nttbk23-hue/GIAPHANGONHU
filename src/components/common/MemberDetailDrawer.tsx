@@ -9,6 +9,7 @@ import { confirmerLabel, untickNote } from '../../utils/confirmation';
 import { canRemindGio } from '../../utils/gioReminder';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
 import { chiNam, computeEldestSonIds, getFamilyRelations, getPersonSymbols } from '../../utils/genealogyRules';
+import { isBenNgoai } from '../../utils/lineage';
 import { SymbolBadges } from '../tree/SymbolBadges';
 import { MemberHistorySection } from '../admin/ChangeHistory';
 import type { MemberChangesResult } from '../../hooks/useGenealogyStore';
@@ -51,7 +52,8 @@ interface Props {
   onClose: () => void;
   onNavigateToMember: (m: Member) => void;
   onFocusSubtree: (id: string) => void;
-  onOpenProposalModal: (member: Member, mode?: 'edit' | 'add_child' | 'add_spouse') => void;
+  onOpenProposalModal: (member: Member, mode?: 'edit' | 'add_child' | 'add_spouse', initialLinkBanDo?: string) => void;
+  onSaveGraveLocation?: (member: Member, linkBanDo: string) => Promise<void>;
   onOpenDirectAdminEdit: (member: Member) => void;
   onOpenKinshipFromMember: (member: Member) => void;
   /** Nhật ký sửa: đọc lịch sử của người này + Admin khôi phục giá trị cũ. */
@@ -100,6 +102,7 @@ export function MemberDetailDrawer({
   onNavigateToMember,
   onFocusSubtree,
   onOpenProposalModal,
+  onSaveGraveLocation,
   onOpenDirectAdminEdit,
   onOpenKinshipFromMember,
   fetchMemberChanges,
@@ -187,7 +190,9 @@ export function MemberDetailDrawer({
   const father = family.father;
   const mother = family.mother;
   const fatherWives = family.fatherWives;
+  const memberById = new Map(allMembers.map((m) => [m.id, m]));
   const isMotherLink = !!family.parentLink && family.parentLink.vai_tro === 'con_gai';
+  const benNgoai = member ? isBenNgoai(member, memberById) : false;
   // Con của chồng (khi xem một người vợ): Admin tích chọn con cho mẹ này.
   const husbandForWife =
     member.vai_tro === 'vo_dau' && member.id_chong
@@ -345,9 +350,16 @@ export function MemberDetailDrawer({
               {member.biet_danh ? (
                 <p className="text-base text-white/90 italic truncate-vn">Thường gọi: {member.biet_danh}</p>
               ) : null}
-              <p className="text-base text-white/85">
-                {VAI_TRO_LABELS[member.vai_tro]} • Đời {member.doi} •{' '}
-                {TRANG_THAI_LABELS[member.trang_thai]}
+              <p className="text-base text-white/85 flex flex-wrap items-center gap-1.5">
+                <span>
+                  {VAI_TRO_LABELS[member.vai_tro]} • Đời {member.doi} •{' '}
+                  {TRANG_THAI_LABELS[member.trang_thai]}
+                </span>
+                {benNgoai ? (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-xs font-extrabold">
+                    Bên ngoại
+                  </span>
+                ) : null}
               </p>
               <p className="text-base text-white/85">
                 {member.gioi_tinh === 'Nam' ? 'Nam' : 'Nữ'} • Thứ tự:{' '}
@@ -517,6 +529,8 @@ export function MemberDetailDrawer({
             onDeleteMedia={onDeleteMedia}
             onXoaAnh={onXoaAnh}
             onEditInfo={() => (role === 'admin' ? onOpenDirectAdminEdit(member) : onOpenProposalModal(member, 'edit'))}
+            onSaveLocation={onSaveGraveLocation}
+            onProposeLocation={(m, linkBanDo) => onOpenProposalModal(m, 'edit', linkBanDo)}
             showToast={showToast}
           />
 
@@ -546,7 +560,7 @@ export function MemberDetailDrawer({
                 >
                   {mother.ho_ten}
                 </button>
-                {isMotherLink && <span className="text-base text-stone-500">(nối theo mẹ)</span>}
+                {isMotherLink && <span className="text-base text-amber-800 font-medium">(bên ngoại — nối theo mẹ)</span>}
               </div>
             )}
             {!mother && fatherWives.length > 0 && member.vai_tro !== 'vo_dau' && (
@@ -807,7 +821,7 @@ export function MemberDetailDrawer({
           data-vung="chan"
           className="shrink-0 border-t border-stone-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-2 max-h-[45dvh] overflow-y-auto overscroll-contain shadow-[0_-4px_10px_rgba(0,0,0,0.06)]"
         >
-          {onConfirmMember && (
+          {onConfirmMember && role === 'admin' && (
             <div
               id="xac-nhan-cuoi-ho-so"
               className={`rounded-xl border-2 px-3 py-2 ${member.xac_nhan === 'da_xac_nhan' ? 'border-emerald-400 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}

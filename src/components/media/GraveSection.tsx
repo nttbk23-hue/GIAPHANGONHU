@@ -9,11 +9,22 @@
 // duyệt; Thành viên xóa thì thành đề xuất chờ Admin duyệt, trong lúc chờ ô ảnh
 // không thay được; duyệt xong ô trống mới tải ảnh mới. Admin xóa thì xóa ngay.
 import React, { useRef, useState } from 'react';
-import { Camera, ExternalLink, Landmark, RefreshCw, Trash2, X } from 'lucide-react';
+import { Camera, Copy, ExternalLink, Landmark, LocateFixed, MapPin, RefreshCw, Trash2, X } from 'lucide-react';
 import type { Member, MemberMedia, UserRole } from '../../types/genealogy';
 import { safeMapLink } from '../../utils/lineage';
 import { HelpButton } from '../modals/Guide';
-import { assignGraveSlots, GRAVE_SLOTS, isChoXoa, type GraveSlotKey } from '../../utils/moPhan';
+import {
+  assignGraveSlots,
+  buildGoogleMapsLink,
+  extractExifGpsFromFile,
+  formatMapCoords,
+  getCurrentGpsPosition,
+  GRAVE_SLOTS,
+  isChoXoa,
+  parseMapCoords,
+  type GraveSlotKey,
+  type MapCoords,
+} from '../../utils/moPhan';
 
 interface Props {
   member: Member;
@@ -25,6 +36,8 @@ interface Props {
   /** Lệnh 031: Admin xóa ngay; Thành viên gửi đề xuất xóa. */
   onXoaAnh?: (item: MemberMedia) => Promise<void>;
   onEditInfo?: () => void;
+  onSaveLocation?: (member: Member, linkBanDo: string) => Promise<void>;
+  onProposeLocation?: (member: Member, linkBanDo: string) => void;
   showToast?: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -39,21 +52,51 @@ export const GraveSection: React.FC<Props> = ({
   onDeleteMedia,
   onXoaAnh,
   onEditInfo,
+  onSaveLocation,
+  onProposeLocation,
   showToast,
 }) => {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<GraveSlotKey | null>(null);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [exifCoords, setExifCoords] = useState<MapCoords | null>(null);
   const [pickSlot, setPickSlot] = useState<GraveSlotKey>('mo');
   // Lệnh 028: ảnh đang được thay (bấm "Thay ảnh" trên ô đã có ảnh).
   const [replacing, setReplacing] = useState<MemberMedia | null>(null);
   const [zoom, setZoom] = useState<MemberMedia | null>(null);
   const link = safeMapLink(member.link_ban_do ?? '');
+  const coords = link ? parseMapCoords(link) : null;
   const hasAny = Boolean(member.noi_an_tang || link || photos.length > 0);
   if (member.trang_thai !== 'da_mat' && !hasAny) return null;
 
   const loggedIn = role === 'admin' || role === 'member';
   const canAdd = loggedIn && mediaAvailable && Boolean(onAddGravePhoto);
+  const canPinLocation = (role === 'admin' && Boolean(onSaveLocation)) || (role === 'member' && Boolean(onProposeLocation));
   const { slots, extra } = assignGraveSlots(photos);
+
+  const applyMapLink = async (nextLink: string) => {
+    if (role === 'admin' && onSaveLocation) {
+      await onSaveLocation(member, nextLink);
+      setExifCoords(null);
+      showToast?.('Đã lưu định vị mộ phần.', 'success');
+    } else if (role === 'member' && onProposeLocation) {
+      setExifCoords(null);
+      onProposeLocation(member, nextLink);
+    }
+  };
+
+  const handlePinCurrentGps = async () => {
+    setGpsBusy(true);
+    try {
+      const pos = await getCurrentGpsPosition();
+      const mapsLink = buildGoogleMapsLink(pos.lat, pos.lng);
+      await applyMapLink(mapsLink);
+    } catch (err) {
+      showToast?.(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setGpsBusy(false);
+    }
+  };
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -64,7 +107,13 @@ export const GraveSection: React.FC<Props> = ({
     setReplacing(null);
     setBusy(slot.key);
     try {
-      await onAddGravePhoto(member.id, file, slot.label, old ?? undefined);
+      const [foundExif] = await Promise.all([
+        extractExifGpsFromFile(file),
+        onAddGravePhoto(member.id, file, slot.label, old ?? undefined),
+      ]);
+      if (foundExif && canPinLocation) {
+        setExifCoords(foundExif);
+      }
     } catch (err) {
       showToast?.(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -141,14 +190,69 @@ export const GraveSection: React.FC<Props> = ({
           <span className="font-medium text-stone-900 break-words min-w-0">{member.noi_an_tang || '—'}</span>
         </div>
         {link ? (
-          <a
-            href={link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-emerald-400 bg-emerald-50 text-emerald-900 font-bold"
-          >
-            <ExternalLink className="w-4 h-4" /> Mở Google Maps chỉ đường
-          </a>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <a
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-emerald-400 bg-emerald-50 text-emerald-900 font-bold"
+            >
+              <ExternalLink className="w-4 h-4" /> Mở Google Maps chỉ đường
+            </a>
+            {coords ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  const text = formatMapCoords(coords);
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    showToast?.(`Đã sao chép tọa độ: ${text}`, 'info');
+                  } catch {
+                    showToast?.(`Tọa độ: ${text}`, 'info');
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-sm font-medium text-stone-700 cursor-pointer"
+                title="Sao chép tọa độ GPS"
+              >
+                <MapPin className="w-3.5 h-3.5 text-emerald-700" />
+                <span>{formatMapCoords(coords)}</span>
+                <Copy className="w-3.5 h-3.5 text-stone-500" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {exifCoords && canPinLocation ? (
+          <div className="mt-2 p-2.5 rounded-lg border border-emerald-300 bg-emerald-50 text-sm text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Ảnh vừa tải có tọa độ GPS (<b>{formatMapCoords(exifCoords)}</b>).
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={gpsBusy}
+                onClick={async () => {
+                  setGpsBusy(true);
+                  try {
+                    await applyMapLink(buildGoogleMapsLink(exifCoords.lat, exifCoords.lng));
+                  } catch (err) {
+                    showToast?.(err instanceof Error ? err.message : String(err), 'error');
+                  } finally {
+                    setGpsBusy(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Gắn tọa độ này làm vị trí mộ
+              </button>
+              <button
+                type="button"
+                onClick={() => setExifCoords(null)}
+                className="px-2 py-1 rounded-md border border-emerald-300 bg-white text-emerald-900 cursor-pointer"
+              >
+                Bỏ qua
+              </button>
+            </div>
+          </div>
         ) : null}
       </div>
 
@@ -244,7 +348,24 @@ export const GraveSection: React.FC<Props> = ({
       ) : null}
       {canAdd ? <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} /> : null}
 
+      {loggedIn && !mediaAvailable ? (
+        <p className="mt-2 text-xs text-stone-500">
+          Chưa kết nối kho ảnh Supabase nên chưa tải được ảnh mộ lên máy chủ.
+        </p>
+      ) : null}
+
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        {canPinLocation ? (
+          <button
+            type="button"
+            disabled={gpsBusy}
+            onClick={handlePinCurrentGps}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-semibold text-base cursor-pointer disabled:opacity-50"
+          >
+            <LocateFixed className="w-4 h-4" />
+            {gpsBusy ? 'Đang lấy vị trí GPS…' : link ? 'Cập nhật định vị GPS' : 'Gắn định vị GPS hiện tại'}
+          </button>
+        ) : null}
         {onEditInfo && (role === 'admin' || role === 'member') ? (
           <button
             type="button"

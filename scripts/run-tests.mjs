@@ -24,6 +24,8 @@ const tsTests = [
   'scripts/test-nhap-lieu-013.ts',
   'scripts/test-doi-mat-khau-024.ts',
   'scripts/test-mo-phan-024.ts',
+  'scripts/test-mo-phan-gps.ts',
+  'scripts/test-ben-ngoai.ts',
   'scripts/test-them-nguoi-ban-in-024.ts',
   'scripts/test-an-truong-025.ts',
   'scripts/test-thu-tu-doi-026.ts',

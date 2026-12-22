@@ -140,3 +140,195 @@ export function graveSlotProblem(photos: MemberMedia[], key: GraveSlotKey, repla
   }
   return '';
 }
+
+export interface MapCoords {
+  lat: number;
+  lng: number;
+}
+
+function isValidLatLng(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180 &&
+    !(lat === 0 && lng === 0)
+  );
+}
+
+/** Tạo link Google Maps từ tọa độ GPS. */
+export function buildGoogleMapsLink(lat: number, lng: number): string {
+  return `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+}
+
+/** Định dạng tọa độ gọn để hiển thị/sao chép. */
+export function formatMapCoords(coords: MapCoords): string {
+  return `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
+}
+
+/**
+ * Tách tọa độ (lat, lng) từ chuỗi tọa độ thuần ("21.0285, 105.8048")
+ * hoặc link Google Maps (?q=lat,lng, /@lat,lng, !3dlat!4dlng, ?ll=lat,lng).
+ */
+export function parseMapCoords(value: string): MapCoords | null {
+  const s = String(value ?? '').trim();
+  if (!s) return null;
+
+  const patterns: RegExp[] = [
+    /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/,
+    /[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i,
+    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+  ];
+
+  for (const re of patterns) {
+    const m = s.match(re);
+    if (!m) continue;
+    const lat = Number(m[1]);
+    const lng = Number(m[2]);
+    if (isValidLatLng(lat, lng)) return { lat, lng };
+  }
+  return null;
+}
+
+/** Lấy tọa độ GPS hiện tại từ trình duyệt/điện thoại. */
+export function getCurrentGpsPosition(): Promise<MapCoords> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      reject(new Error('Trình duyệt không hỗ trợ định vị GPS.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        if (!isValidLatLng(lat, lng)) {
+          reject(new Error('Tọa độ GPS nhận được không hợp lệ.'));
+          return;
+        }
+        resolve({ lat, lng });
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          reject(new Error('Bạn đã từ chối quyền truy cập vị trí. Hãy cấp quyền định vị cho trình duyệt rồi thử lại.'));
+        } else if (err.code === err.TIMEOUT) {
+          reject(new Error('Hết thời gian chờ lấy tín hiệu GPS. Vui lòng thử lại ở nơi thoáng hơn.'));
+        } else {
+          reject(new Error('Không lấy được vị trí GPS hiện tại. Hãy kiểm tra dịch vụ định vị trên thiết bị.'));
+        }
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
+    );
+  });
+}
+
+function readRational(view: DataView, offset: number, littleEndian: boolean): number {
+  const num = view.getUint32(offset, littleEndian);
+  const den = view.getUint32(offset + 4, littleEndian);
+  return den ? num / den : 0;
+}
+
+function dmsToDecimal(d: number, m: number, s: number, ref: string): number {
+  const val = d + m / 60 + s / 3600;
+  return ref === 'S' || ref === 'W' ? -val : val;
+}
+
+/**
+ * Đọc tọa độ GPS từ EXIF của file ảnh JPEG (nếu ảnh chụp có lưu vị trí).
+ * Trả về null nếu không phải JPEG hoặc ảnh không có dữ liệu GPS.
+ */
+export async function extractExifGpsFromFile(file: File): Promise<MapCoords | null> {
+  try {
+    const slice = file.slice(0, 131072);
+    const buf = await slice.arrayBuffer();
+    const view = new DataView(buf);
+    if (view.byteLength < 12 || view.getUint16(0, false) !== 0xffd8) return null;
+
+    let offset = 2;
+    while (offset + 4 <= view.byteLength) {
+      const marker = view.getUint16(offset, false);
+      offset += 2;
+      if (marker === 0xffe1) {
+        // APP1
+        const len = view.getUint16(offset, false);
+        const exifHeader =
+          offset + 8 <= view.byteLength &&
+          view.getUint32(offset + 2, false) === 0x45786966 && // "Exif"
+          view.getUint16(offset + 6, false) === 0x0000;
+        if (!exifHeader) {
+          offset += len;
+          continue;
+        }
+        const tiffStart = offset + 8;
+        if (tiffStart + 8 > view.byteLength) return null;
+        const endianMark = view.getUint16(tiffStart, false);
+        const le = endianMark === 0x4949; // "II"
+        if (!le && endianMark !== 0x4d4d) return null;
+        const ifd0Offset = view.getUint32(tiffStart + 4, le);
+        const ifd0Pos = tiffStart + ifd0Offset;
+        if (ifd0Pos + 2 > view.byteLength) return null;
+
+        const entries = view.getUint16(ifd0Pos, le);
+        let gpsIfdOffset = 0;
+        for (let i = 0; i < entries; i++) {
+          const entryPos = ifd0Pos + 2 + i * 12;
+          if (entryPos + 12 > view.byteLength) break;
+          if (view.getUint16(entryPos, le) === 0x8825) {
+            gpsIfdOffset = view.getUint32(entryPos + 8, le);
+            break;
+          }
+        }
+        if (!gpsIfdOffset) return null;
+
+        const gpsPos = tiffStart + gpsIfdOffset;
+        if (gpsPos + 2 > view.byteLength) return null;
+        const gpsEntries = view.getUint16(gpsPos, le);
+
+        let latRef = 'N';
+        let lngRef = 'E';
+        let latVals: [number, number, number] | null = null;
+        let lngVals: [number, number, number] | null = null;
+
+        for (let i = 0; i < gpsEntries; i++) {
+          const entryPos = gpsPos + 2 + i * 12;
+          if (entryPos + 12 > view.byteLength) break;
+          const tag = view.getUint16(entryPos, le);
+          const count = view.getUint32(entryPos + 4, le);
+          const valOffset = view.getUint32(entryPos + 8, le);
+
+          if (tag === 1 && count >= 1) {
+            latRef = String.fromCharCode(view.getUint8(entryPos + 8));
+          } else if (tag === 3 && count >= 1) {
+            lngRef = String.fromCharCode(view.getUint8(entryPos + 8));
+          } else if ((tag === 2 || tag === 4) && count === 3) {
+            const dataPos = tiffStart + valOffset;
+            if (dataPos + 24 <= view.byteLength) {
+              const vals: [number, number, number] = [
+                readRational(view, dataPos, le),
+                readRational(view, dataPos + 8, le),
+                readRational(view, dataPos + 16, le),
+              ];
+              if (tag === 2) latVals = vals;
+              else lngVals = vals;
+            }
+          }
+        }
+
+        if (!latVals || !lngVals) return null;
+        const lat = dmsToDecimal(latVals[0], latVals[1], latVals[2], latRef);
+        const lng = dmsToDecimal(lngVals[0], lngVals[1], lngVals[2], lngRef);
+        return isValidLatLng(lat, lng) ? { lat, lng } : null;
+      }
+      if ((marker & 0xff00) !== 0xff00) break;
+      if (offset + 2 > view.byteLength) break;
+      const segLen = view.getUint16(offset, false);
+      if (segLen < 2) break;
+      offset += segLen;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}

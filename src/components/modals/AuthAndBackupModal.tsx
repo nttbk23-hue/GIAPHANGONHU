@@ -54,10 +54,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const doLogin = async () => {
     if (busy) return;
     setBusy(true);
-    const matched = await onLogin(password);
+    const matched = await onLogin(password, true);
     setBusy(false);
-    if (!matched) {
-      setErr('Mật khẩu không đúng. Vui lòng kiểm tra lại.');
+    if (matched !== 'admin') {
+      setErr('Mật khẩu Admin không đúng. Vui lòng kiểm tra lại.');
       return;
     }
     setPassword('');
@@ -75,7 +75,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-stone-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-amber-300" />
-            <h2 className="font-bold text-base">Đăng Nhập Phân Quyền Gia Phả</h2>
+            <h2 className="font-bold text-base">Đăng Nhập Quyền Admin</h2>
           </div>
           <button
             type="button"
@@ -93,11 +93,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <span>
                 {currentRole === 'admin'
                   ? '🛡️ Quản trị viên (Admin)'
-                  : currentRole === 'member'
-                  ? '👤 Thành viên dòng họ'
-                  : '👁️ Khách xem (Mặc định)'}
+                  : '👤 Người xem / Đề xuất (Công khai)'}
               </span>
-              {currentRole !== 'guest' && (
+              {currentRole === 'admin' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -114,12 +112,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
           <div>
             <label className="block font-bold text-stone-700 mb-1">
-              Nhập mật khẩu Thành viên hoặc Admin:
+              Nhập mật khẩu Admin:
             </label>
             <PasswordInput
               value={password}
               onChange={setPassword}
-              placeholder="Nhập mật khẩu để nâng quyền..."
+              placeholder="Chỉ Admin mới có mật khẩu xác nhận..."
               autoFocus
             />
             {err && <p className="text-red-700 font-semibold mt-1.5">{err}</p>}

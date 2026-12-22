@@ -23,6 +23,7 @@ import {
   isStandaloneDaughterInLaw,
   lifeTextYearsOnly,
 } from '../../utils/genealogyRules';
+import { computeBenNgoaiIds } from '../../utils/lineage';
 import { SymbolBadges } from './SymbolBadges';
 import { TreeControlActions, TreeDisplayControls, TreeDisplayMode } from './TreeDisplayControls';
 import {
@@ -102,6 +103,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     () => computeEldestSonIds(members),
     [members]
   );
+  const benNgoaiIds = useMemo(() => computeBenNgoaiIds(members), [members]);
 
   // Default open Đời 1 -> Đời 4, collapse from Đời 5 downwards
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() =>
@@ -994,6 +996,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
               avatarUrls={avatarUrls}
               eldestSonIds={eldestSonIds}
               directGrandsonIds={directGrandsonIds}
+              isBenNgoai={benNgoaiIds.has(card.member.id)}
               selectedMemberId={selectedMemberId}
               highlightedMemberId={highlightedMemberId}
               editableMode={editableMode}
@@ -1078,6 +1081,7 @@ interface OrgMemberCardProps {
   /** Ký hiệu gia phả: tập ID con trưởng + đích tôn (tính 1 lần ở component cha). */
   eldestSonIds: Set<string>;
   directGrandsonIds: Set<string>;
+  isBenNgoai: boolean;
   selectedMemberId: string | null;
   highlightedMemberId: string | null;
   editableMode: boolean;
@@ -1109,6 +1113,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     avatarUrls,
     eldestSonIds,
     directGrandsonIds,
+    isBenNgoai,
     selectedMemberId,
     highlightedMemberId,
     editableMode,
@@ -1135,8 +1140,15 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     // - Đỏ (xuat_dinh): Đàn ông suất đinh trong họ
     // - Đen (vo_dau): Vợ / Con dâu
     // - Xanh (con_gai): Con gái trong họ
-    const roleTheme =
-      member.vai_tro === 'xuat_dinh' || standaloneDaughterInLaw
+    const roleTheme = isBenNgoai
+      ? {
+          border: 'border-amber-600',
+          bg: 'bg-gradient-to-b from-amber-50 to-white',
+          topBar: 'bg-amber-700 text-amber-50',
+          nameText: 'text-amber-950',
+          roleTag: member.vai_tro === 'con_gai' ? 'Con gái · Ngoại' : 'Bên ngoại',
+        }
+      : member.vai_tro === 'xuat_dinh' || standaloneDaughterInLaw
         ? {
             border: 'border-red-700',
             bg: 'bg-gradient-to-b from-red-50 to-white',
