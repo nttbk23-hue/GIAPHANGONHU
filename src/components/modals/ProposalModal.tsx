@@ -1124,8 +1124,6 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                               ? 'VD: Cụ Cả, ông Tư, tên ở nhà'
                               : col === 'noi_an_tang'
                               ? 'VD: Nghĩa trang thôn, khu B, hàng 3'
-                              : col === 'link_ban_do'
-                              ? 'https://maps.app.goo.gl/... (link vị trí mộ)'
                               : ''
                           }
                           className={`w-full px-3 py-1.5 border rounded-lg bg-white ${
