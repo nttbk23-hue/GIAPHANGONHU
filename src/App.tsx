@@ -42,7 +42,7 @@ import { ConfirmationProgressModal } from './components/modals/ConfirmationProgr
 import { OrgChartCanvas } from './components/tree/OrgChartCanvas';
 import { PrintModal } from './components/print/PrintModal';
 import { ProposalModal } from './components/modals/ProposalModal';
-import { GuideModal, guideSeen, markGuideSeen } from './components/modals/Guide';
+import { GuideModal } from './components/modals/Guide';
 import { StatisticsModal } from './components/modals/StatisticsModal';
 import { ConfirmationPage } from './components/common/ConfirmationPage';
 import { ConfirmationListModal } from './components/modals/ConfirmationListModal';
@@ -54,7 +54,6 @@ import { useAppModals } from './hooks/useAppModals';
 import { CsvColumnKey, Member, MemberChange } from './types/genealogy';
 import { detectDataWarnings, hasOcrWarningText, rankMemberSearch } from './utils/genealogyRules';
 import { UpdateGuide } from './components/modals/UpdateGuide';
-import { ManChaoDaoHieu, useCauDaoHieu } from './components/common/ManChaoDaoHieu';
 import { motherConfirmNote } from './utils/motherProposal';
 import { encodeWifeOrder, WIFE_ORDER_CHANGE_FIELD, WIFE_ORDER_REQUEST_TYPE, wivesOfHusband } from './utils/wifeOrder';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
@@ -62,16 +61,6 @@ import { membersForTree } from './utils/printVisibility';
 
 export function App() {
   const store = useGenealogyStore();
-  useEffect(() => {
-    // Lệnh 024 (anh Hán 15/12: "ai cần thì đọc lần đầu thôi"): chỉ tự hiện một
-    // lần trên mỗi máy. Ghi "đã xem" ngay lúc mở, không đợi bấm Đóng, vì trên
-    // Android bấm nút Quay lại / tắt app giữa chừng thì hộp chưa kịp ghi và lần
-    // đăng nhập sau lại hiện. Mở lại bằng nút "Hướng dẫn" trên thanh đầu.
-    if (store.role === 'member' && !guideSeen()) {
-      markGuideSeen();
-      setGuideOpen(true);
-    }
-  }, [store.role]);
 
   // Main workspace tab: ORG_CHART vs ADMIN_BRANCH_EDITOR (Admin only!)
   const [activeTab, setActiveTab] = useState<'ORG_CHART' | 'ADMIN_EDITOR'>('ORG_CHART');
@@ -388,7 +377,6 @@ export function App() {
   }, [store.members]);
 
   // Summary counts shown in the header
-  const cauDaoHieu = useCauDaoHieu();
   const summaryCounts = useMemo(() => {
     let alive = 0;
     let deceased = 0;
@@ -480,7 +468,6 @@ export function App() {
 
   return (
     <div className="h-dvh w-screen flex flex-col overflow-hidden bg-[#fdf8ef] text-stone-900">
-      <ManChaoDaoHieu cau={cauDaoHieu} tenHo={store.settings.ten_ho} />
       {/* Top Heritage Header */}
       <header
         className={`sticky top-0 bg-gradient-to-r from-red-950 via-red-900 to-red-950 text-amber-50 border-b-2 border-amber-500/60 px-3 sm:px-5 shadow-md shrink-0 z-30 pt-[max(0.375rem,env(safe-area-inset-top))] ${
