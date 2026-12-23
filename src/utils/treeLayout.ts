@@ -1,7 +1,7 @@
 import { Member } from '../types/genealogy';
 import { computeEldestSonIds, getPersonSymbols, isStandaloneDaughterInLaw, siblingComparator } from './genealogyRules';
 
-export const CARD_WIDTH = 204;
+export const CARD_WIDTH = 232;
 // Family card height is computed per card (see familyCardHeight): the header bar,
 // the husband block (name up to 2 lines + life line) and one row per wife must all
 // fit inside the frame. A fixed 104px clipped 2-wife cards on mobile — the husband
@@ -183,6 +183,13 @@ export function treeLeftToRightOrder(
     .sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu || a.id.localeCompare(b.id));
   for (const m of rest) visit(m);
   return order;
+}
+
+/** Sắp xếp con trai (và nhánh khác) sang trái, con gái sang phải, giữ nguyên thứ tự trong từng nhóm. */
+export function sortSonsLeftDaughtersRight(kids: Member[]): Member[] {
+  const sons = kids.filter((k) => k.vai_tro !== 'con_gai');
+  const daughters = kids.filter((k) => k.vai_tro === 'con_gai');
+  return [...sons, ...daughters];
 }
 
 export function groupChildrenForMerge(
@@ -447,9 +454,9 @@ export function buildOrgTreeLayout(
 
     const visibleChildNodes: InternalTreeNode[] = [];
     if (!onlyDoi && !isCollapsed) {
-      for (const group of groupChildrenForMerge(rawKids, (id) => (childrenByFather.get(id) ?? []).length > 0)) {
-        if (!visited.has(group[0].id)) {
-          visibleChildNodes.push(buildSubtree(group[0], depth + 1, group.slice(1)));
+      for (const kid of sortSonsLeftDaughtersRight(rawKids)) {
+        if (!visited.has(kid.id)) {
+          visibleChildNodes.push(buildSubtree(kid, depth + 1));
         }
       }
     }
@@ -563,8 +570,7 @@ export function buildOrgTreeLayout(
   };
 
   const rootTrees = onlyDoi
-    ? // Gộp tối đa 3 chị em gái liên tiếp cùng bố một ô như trên cây.
-      (() => {
+    ? (() => {
         const trees: InternalTreeNode[] = [];
         let i = 0;
         while (i < activeRoots.length) {
@@ -574,8 +580,8 @@ export function buildOrgTreeLayout(
             family.push(activeRoots[i]);
             i++;
           }
-          for (const group of groupChildrenForMerge(family, () => false)) {
-            trees.push(buildSubtree(group[0], 0, group.slice(1)));
+          for (const member of sortSonsLeftDaughtersRight(family)) {
+            trees.push(buildSubtree(member, 0));
           }
         }
         return trees;
