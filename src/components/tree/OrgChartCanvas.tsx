@@ -1491,7 +1491,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                           (avatarUrls?.get(wife.id) ? AVATAR_WIFE_PX + 6 : 0) -
                           (wife.trang_thai === 'da_mat' && wife.ngay_gio_am ? 58 : 0) -
                           (wife.xac_nhan === 'da_xac_nhan' ? XAC_NHAN_BADGE_PX : 0),
-                        10,
+                        10.5,
                       ),
                     }}
                     title={wife.ho_ten}
@@ -1696,7 +1696,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
               e.stopPropagation();
               onToggleCollapse(member.id, e);
             }}
-            className={`relative after:content-[''] after:absolute after:-inset-3 after:rounded-full absolute left-1/2 -translate-x-1/2 -bottom-5 z-20 min-w-[46px] min-h-[30px] px-3 py-1 rounded-full text-xs font-extrabold shadow-md border-2 transition cursor-pointer whitespace-nowrap flex items-center justify-center ${
+            className={`absolute left-1/2 -translate-x-1/2 -bottom-3.5 z-20 min-w-[36px] h-[24px] px-2.5 rounded-full text-[11px] font-extrabold shadow border transition cursor-pointer whitespace-nowrap flex items-center justify-center after:content-[''] after:absolute after:-inset-3 after:rounded-full ${
               card.isCollapsed
                 ? 'bg-red-700 hover:bg-red-800 text-white border-amber-200'
                 : 'bg-white hover:bg-stone-100 text-red-900 border-red-400'
