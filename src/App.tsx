@@ -301,7 +301,7 @@ export function App() {
         className={
           variant === 'header'
             ? 'w-full pl-9 pr-8 py-1.5 rounded-xl bg-red-950/70 border border-amber-300/35 text-xs sm:text-sm text-white placeholder:text-amber-200/55 focus:outline-none focus:ring-2 focus:ring-amber-400'
-            : 'w-full pl-9 pr-8 py-1.5 rounded-xl bg-white border border-amber-300 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-400'
+            : 'w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-amber-300 text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-400'
         }
       />
       {searchQuery && (
@@ -587,7 +587,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setConfirmationListOpen(true)}
-              className="order-2 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+              className="hidden sm:inline-flex order-2 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold items-center gap-1 transition cursor-pointer"
               title="Danh sách đã xác nhận / chưa xác nhận"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -604,7 +604,7 @@ export function App() {
               onClick={() =>
                 setProposalState({ open: true, member: null, mode: 'edit', startWithAdd: true })
               }
-              className="order-2 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+              className="hidden sm:inline-flex order-2 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold items-center gap-1 transition cursor-pointer"
               title="Thêm con, vợ / con dâu vào gia phả (gửi Admin duyệt)"
             >
               <UserPlus className="w-3.5 h-3.5" />
@@ -618,7 +618,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
-              className="order-2 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+              className="hidden sm:inline-flex order-2 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-bold items-center gap-1 transition cursor-pointer"
               title="Hướng dẫn dùng app"
             >
               <HelpCircle className="w-3.5 h-3.5 text-amber-200" />
@@ -1197,16 +1197,27 @@ export function App() {
           <Printer className="w-4 h-4 text-red-800" />
           <span>In ấn</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('ADMIN_EDITOR')}
-          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
-            activeTab === 'ADMIN_EDITOR' ? 'text-red-900 bg-amber-100/90' : 'text-stone-600 hover:bg-stone-100'
-          }`}
-        >
-          <Wrench className="w-4 h-4" />
-          <span>Sửa/Nối</span>
-        </button>
+        {store.role === 'admin' ? (
+          <button
+            type="button"
+            onClick={() => setActiveTab('ADMIN_EDITOR')}
+            className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+              activeTab === 'ADMIN_EDITOR' ? 'text-red-900 bg-amber-100/90' : 'text-stone-600 hover:bg-stone-100'
+            }`}
+          >
+            <Wrench className="w-4 h-4" />
+            <span>Sửa/Nối</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setProposalState({ open: true, member: null, mode: 'edit' })}
+            className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold text-red-900 hover:bg-amber-50 transition cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+            <span>Đề xuất</span>
+          </button>
+        )}
       </nav>
 
       {/* Side Drawer / Bottom Sheet for Member Details */}

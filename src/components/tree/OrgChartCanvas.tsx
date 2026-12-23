@@ -818,7 +818,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
       {/* Bottom-Right Zoom / Pan Controls */}
       <div
         data-no-pan="true"
-        className="absolute bottom-3 right-3 z-10 flex flex-col sm:flex-row items-center gap-1 bg-white/95 backdrop-blur border border-stone-300 rounded-xl p-1 shadow-md"
+        className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3 z-10 flex flex-row items-center gap-0.5 sm:gap-1 bg-white/95 backdrop-blur border border-stone-300 rounded-xl p-1 shadow-md"
       >
         <button
           type="button"
@@ -826,9 +826,9 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           className="zoom-btn rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
           title="Phóng to"
         >
-          <ZoomIn className="w-6 h-6" />
+          <ZoomIn className="w-5 h-5 sm:w-6 sm:h-6" />
         </button>
-        <span className="text-sm font-semibold text-stone-600 px-1 min-w-[52px] text-center">
+        <span className="hidden sm:inline text-sm font-semibold text-stone-600 px-1 min-w-[52px] text-center">
           {Math.round(transform.scale * 100)}%
         </span>
         <button
@@ -837,16 +837,16 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           className="zoom-btn rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
           title="Thu nhỏ"
         >
-          <ZoomOut className="w-6 h-6" />
+          <ZoomOut className="w-5 h-5 sm:w-6 sm:h-6" />
         </button>
-        <div className="w-full h-px sm:w-px sm:h-4 bg-stone-200" />
+        <div className="w-px h-5 bg-stone-200" />
         <button
           type="button"
           onClick={() => centerOnRoot()}
           className="zoom-btn rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
           title="Về Cụ Tổ / Gốc nhánh"
         >
-          <Crosshair className="w-6 h-6" />
+          <Crosshair className="w-5 h-5 sm:w-6 sm:h-6" />
         </button>
         <button
           type="button"
@@ -854,7 +854,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           className="zoom-btn rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
           title="Thu vừa toàn khung hình"
         >
-          <Maximize2 className="w-6 h-6" />
+          <Maximize2 className="w-5 h-5 sm:w-6 sm:h-6" />
         </button>
       </div>
 
@@ -1012,12 +1012,6 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
                   return;
                 }
                 if (Date.now() < suppressClickUntilRef.current) return;
-                const lastTap = lastTapRef.current;
-                if (lastTap && Date.now() - lastTap.t < 350 && !editableMode) {
-                  if (pendingSelectRef.current) clearTimeout(pendingSelectRef.current);
-                  pendingSelectRef.current = setTimeout(() => onSelectMember(member), 300);
-                  return;
-                }
                 if (
                   editableMode &&
                   connectingSource &&
@@ -1695,11 +1689,17 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
           <button
             type="button"
             data-no-pan="true"
-            onClick={(e) => onToggleCollapse(member.id, e)}
-            className={`absolute left-1/2 -translate-x-1/2 -bottom-3.5 z-10 px-2 py-0.5 rounded-full text-[10px] font-bold shadow border transition cursor-pointer whitespace-nowrap ${
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleCollapse(member.id, e);
+            }}
+            className={`relative after:content-[''] after:absolute after:-inset-3 after:rounded-full absolute left-1/2 -translate-x-1/2 -bottom-5 z-20 min-w-[46px] min-h-[30px] px-3 py-1 rounded-full text-xs font-extrabold shadow-md border-2 transition cursor-pointer whitespace-nowrap flex items-center justify-center ${
               card.isCollapsed
                 ? 'bg-red-700 hover:bg-red-800 text-white border-amber-200'
-                : 'bg-white hover:bg-stone-100 text-red-900 border-red-300'
+                : 'bg-white hover:bg-stone-100 text-red-900 border-red-400'
             }`}
             title={
               card.isCollapsed
