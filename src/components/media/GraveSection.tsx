@@ -9,12 +9,13 @@
 // duyệt; Thành viên xóa thì thành đề xuất chờ Admin duyệt, trong lúc chờ ô ảnh
 // không thay được; duyệt xong ô trống mới tải ảnh mới. Admin xóa thì xóa ngay.
 import React, { useRef, useState } from 'react';
-import { Camera, Copy, ExternalLink, Landmark, LocateFixed, MapPin, RefreshCw, Trash2, X } from 'lucide-react';
+import { Camera, Copy, Download, ExternalLink, ImagePlus, Landmark, LocateFixed, MapPin, Navigation, RefreshCw, Trash2, X } from 'lucide-react';
 import type { Member, MemberMedia, UserRole } from '../../types/genealogy';
 import { safeMapLink } from '../../utils/lineage';
 import { HelpButton } from '../modals/Guide';
 import {
   assignGraveSlots,
+  buildGoogleMapsDirectionsLink,
   buildGoogleMapsLink,
   extractExifGpsFromFile,
   formatMapCoords,
@@ -57,6 +58,7 @@ export const GraveSection: React.FC<Props> = ({
   showToast,
 }) => {
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<GraveSlotKey | null>(null);
   const [gpsBusy, setGpsBusy] = useState(false);
   const [exifCoords, setExifCoords] = useState<MapCoords | null>(null);
@@ -190,35 +192,47 @@ export const GraveSection: React.FC<Props> = ({
           <span className="font-medium text-stone-900 break-words min-w-0">{member.noi_an_tang || '—'}</span>
         </div>
         {link ? (
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <a
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-emerald-400 bg-emerald-50 text-emerald-900 font-bold"
-            >
-              <ExternalLink className="w-4 h-4" /> Mở Google Maps chỉ đường
-            </a>
-            {coords ? (
-              <button
-                type="button"
-                onClick={async () => {
-                  const text = formatMapCoords(coords);
-                  try {
-                    await navigator.clipboard.writeText(text);
-                    showToast?.(`Đã sao chép tọa độ: ${text}`, 'info');
-                  } catch {
-                    showToast?.(`Tọa độ: ${text}`, 'info');
-                  }
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-sm font-medium text-stone-700 cursor-pointer"
-                title="Sao chép tọa độ GPS"
+          <div className="mt-2 p-2.5 rounded-xl border border-emerald-300 bg-emerald-50/80 space-y-2">
+            <div className="text-xs font-bold uppercase tracking-wide text-emerald-900 flex items-center gap-1">
+              <MapPin className="w-3.5 h-3.5" /> Định vị &amp; Dẫn đường tới mộ phần
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={buildGoogleMapsDirectionsLink(link)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow-xs"
               >
-                <MapPin className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{formatMapCoords(coords)}</span>
-                <Copy className="w-3.5 h-3.5 text-stone-500" />
-              </button>
-            ) : null}
+                <Navigation className="w-4 h-4" /> Dẫn đường tới mộ phần
+              </a>
+              <a
+                href={link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-emerald-400 bg-white hover:bg-emerald-50 text-emerald-900 font-semibold text-sm"
+              >
+                <ExternalLink className="w-4 h-4" /> Xem vị trí
+              </a>
+              {coords ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const text = formatMapCoords(coords);
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      showToast?.(`Đã sao chép tọa độ: ${text}`, 'info');
+                    } catch {
+                      showToast?.(`Tọa độ: ${text}`, 'info');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-xs font-medium text-stone-700 cursor-pointer"
+                  title="Sao chép tọa độ GPS"
+                >
+                  <span>{formatMapCoords(coords)}</span>
+                  <Copy className="w-3.5 h-3.5 text-stone-500" />
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
         {exifCoords && canPinLocation ? (
@@ -292,36 +306,78 @@ export const GraveSection: React.FC<Props> = ({
                       Duyệt xóa xong mới tải ảnh mới
                     </div>
                   ) : canAdd ? (
-                    <button
-                      type="button"
-                      disabled={busy !== null}
-                      onClick={() => {
-                        setPickSlot(slot.key);
-                        setReplacing(p);
-                        fileRef.current?.click();
-                      }}
-                      className="mt-1 w-full inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 disabled:opacity-50 text-sm font-semibold text-stone-800 cursor-pointer"
-                    >
-                      <RefreshCw className="w-4 h-4" />
-                      {busy === slot.key ? 'Đang tải…' : 'Thay ảnh'}
-                    </button>
+                    <div className="mt-1 grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => {
+                          setPickSlot(slot.key);
+                          setReplacing(p);
+                          cameraRef.current?.click();
+                        }}
+                        className="inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 disabled:opacity-50 text-xs font-semibold text-red-900 cursor-pointer"
+                        title="Chụp ảnh mới bằng camera"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        {busy === slot.key ? 'Đang tải…' : 'Chụp mới'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => {
+                          setPickSlot(slot.key);
+                          setReplacing(p);
+                          fileRef.current?.click();
+                        }}
+                        className="inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 disabled:opacity-50 text-xs font-semibold text-stone-800 cursor-pointer"
+                        title="Chọn ảnh từ máy hoặc Google Photos"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        Chọn ảnh
+                      </button>
+                    </div>
                   ) : null}
+                  <a
+                    href={p.url}
+                    download={`${member.ho_ten}-${slot.label}.jpg`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-100 text-xs font-medium text-stone-700"
+                    title="Tải ảnh về máy để lưu Google Photos"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Tải ảnh về máy
+                  </a>
                 </div>
               ) : canAdd ? (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => {
-                    setPickSlot(slot.key);
-                    setReplacing(null);
-                    fileRef.current?.click();
-                  }}
-                  className="w-full aspect-square rounded-lg border-2 border-dashed border-stone-300 bg-white hover:bg-stone-100 disabled:opacity-50 text-stone-700 flex flex-col items-center justify-center gap-1 p-2 text-center cursor-pointer"
-                >
-                  <Camera className="w-6 h-6 text-red-800" />
-                  <span className="font-bold text-sm">{busy === slot.key ? 'Đang tải…' : `Thêm ${slot.label.toLowerCase()}`}</span>
-                  <span className="text-xs text-stone-500">{slot.goiY}</span>
-                </button>
+                <div className="w-full rounded-lg border-2 border-dashed border-stone-300 bg-white p-2 flex flex-col gap-1.5 text-center">
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      setPickSlot(slot.key);
+                      setReplacing(null);
+                      cameraRef.current?.click();
+                    }}
+                    className="w-full py-2 px-2 rounded-lg bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4" />
+                    <span>{busy === slot.key ? 'Đang tải…' : 'Chụp trực tiếp'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      setPickSlot(slot.key);
+                      setReplacing(null);
+                      fileRef.current?.click();
+                    }}
+                    className="w-full py-1.5 px-2 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 disabled:opacity-50 text-stone-800 flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>Chọn ảnh / GG Photos</span>
+                  </button>
+                  <span className="text-[11px] text-stone-500 leading-tight">{slot.goiY}</span>
+                </div>
               ) : (
                 <div className="w-full aspect-square rounded-lg border border-stone-200 bg-stone-100 flex items-center justify-center text-sm text-stone-500">
                   Chưa có ảnh
@@ -346,7 +402,12 @@ export const GraveSection: React.FC<Props> = ({
           </div>
         </div>
       ) : null}
-      {canAdd ? <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} /> : null}
+      {canAdd ? (
+        <>
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFile} />
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
+        </>
+      ) : null}
 
       {loggedIn && !mediaAvailable ? (
         <p className="mt-2 text-xs text-stone-500">
@@ -375,6 +436,15 @@ export const GraveSection: React.FC<Props> = ({
             {role === 'admin' ? 'Sửa nơi an táng / link Google Maps' : 'Đề xuất nơi an táng / link Google Maps'}
           </button>
         ) : null}
+        <a
+          href="https://photos.google.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 font-semibold text-sm"
+          title="Mở Google Photos để sao lưu hoặc lấy ảnh mộ"
+        >
+          <ExternalLink className="w-4 h-4" /> Mở Google Photos
+        </a>
       </div>
 
       {zoom ? (

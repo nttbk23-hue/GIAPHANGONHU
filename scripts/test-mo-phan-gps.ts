@@ -1,4 +1,5 @@
 import {
+  buildGoogleMapsDirectionsLink,
   buildGoogleMapsLink,
   extractExifGpsFromFile,
   formatMapCoords,
@@ -19,6 +20,8 @@ function check(name: string, cond: boolean, extra = '') {
 // 1. buildGoogleMapsLink & formatMapCoords
 const link = buildGoogleMapsLink(21.028511, 105.804817);
 check('buildGoogleMapsLink đúng định dạng', link === 'https://www.google.com/maps?q=21.028511,105.804817', link);
+const dirLink = buildGoogleMapsDirectionsLink(link);
+check('buildGoogleMapsDirectionsLink đúng định dạng', dirLink === 'https://www.google.com/maps/dir/?api=1&destination=21.028511,105.804817&travelmode=driving', dirLink);
 check('formatMapCoords đúng định dạng', formatMapCoords({ lat: 21.028511, lng: 105.804817 }) === '21.028511, 105.804817');
 
 // 2. parseMapCoords cho các dạng URL & tọa độ thuần

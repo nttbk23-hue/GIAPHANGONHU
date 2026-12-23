@@ -163,6 +163,15 @@ export function buildGoogleMapsLink(lat: number, lng: number): string {
   return `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
 }
 
+/** Tạo link Google Maps chế độ dẫn đường trực tiếp tới vị trí mộ phần. */
+export function buildGoogleMapsDirectionsLink(linkOrCoords: string): string {
+  const coords = parseMapCoords(linkOrCoords);
+  if (coords) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${coords.lat.toFixed(6)},${coords.lng.toFixed(6)}&travelmode=driving`;
+  }
+  return String(linkOrCoords ?? '').trim();
+}
+
 /** Định dạng tọa độ gọn để hiển thị/sao chép. */
 export function formatMapCoords(coords: MapCoords): string {
   return `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
