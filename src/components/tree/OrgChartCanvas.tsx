@@ -1289,7 +1289,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 : member.vai_tro === 'vo_dau'
                   ? roleTheme.roleTag
                   : card.mergedDaughters?.length
-                    ? `Thứ ${member.thu_tu}–${card.mergedDaughters[card.mergedDaughters.length - 1].thu_tu}`
+                    ? `Con gái (${1 + card.mergedDaughters.length})`
                     : `Thứ ${member.thu_tu}`}
           </span>
           <div className="flex items-center gap-1 shrink-0">

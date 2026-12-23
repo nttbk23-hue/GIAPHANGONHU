@@ -202,7 +202,7 @@ export function groupChildrenForMerge(
   for (let i = 0; i < kids.length; i++) {
     if (eligible(kids[i])) {
       const grp = [kids[i]];
-      while (grp.length < 3 && i + grp.length < kids.length && eligible(kids[i + grp.length])) {
+      while (i + grp.length < kids.length && eligible(kids[i + grp.length])) {
         grp.push(kids[i + grp.length]);
       }
       if (grp.length >= 2) {
@@ -454,9 +454,10 @@ export function buildOrgTreeLayout(
 
     const visibleChildNodes: InternalTreeNode[] = [];
     if (!onlyDoi && !isCollapsed) {
-      for (const kid of sortSonsLeftDaughtersRight(rawKids)) {
-        if (!visited.has(kid.id)) {
-          visibleChildNodes.push(buildSubtree(kid, depth + 1));
+      const sortedKids = sortSonsLeftDaughtersRight(rawKids);
+      for (const group of groupChildrenForMerge(sortedKids, (id) => (childrenByFather.get(id) ?? []).length > 0)) {
+        if (!visited.has(group[0].id)) {
+          visibleChildNodes.push(buildSubtree(group[0], depth + 1, group.slice(1)));
         }
       }
     }
@@ -580,8 +581,8 @@ export function buildOrgTreeLayout(
             family.push(activeRoots[i]);
             i++;
           }
-          for (const member of sortSonsLeftDaughtersRight(family)) {
-            trees.push(buildSubtree(member, 0));
+          for (const group of groupChildrenForMerge(sortSonsLeftDaughtersRight(family), () => false)) {
+            trees.push(buildSubtree(group[0], 0, group.slice(1)));
           }
         }
         return trees;
