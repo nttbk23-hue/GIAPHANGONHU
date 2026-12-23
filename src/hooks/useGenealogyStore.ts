@@ -70,6 +70,20 @@ const LS_REQUESTS_KEY = 'gia_pha_ngo_requests_v1';
 const LS_SETTINGS_KEY = 'gia_pha_ngo_settings_v1';
 const LS_ROLE_KEY = 'gia_pha_ngo_role_v1';
 
+const LOCAL_ADMIN_SESSION_KEY = 'gia_pha_ngo_admin_ok';
+const LOCAL_ADMIN_HASH = '27486745c16c4b36033378a02d41ec18b45abf0ca691d362c6bb6f5ef4009b65';
+
+async function verifyLocalAdminPassword(pw: string): Promise<boolean> {
+  const envPw = ((import.meta.env.VITE_ADMIN_PASSWORD as string | undefined) ?? '').trim();
+  if (envPw) return pw === envPw;
+  if (typeof crypto === 'undefined' || !crypto.subtle) return false;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw));
+  const hex = Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return hex === LOCAL_ADMIN_HASH;
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
   id: 'default',
   reminder_email: '',
@@ -369,7 +383,16 @@ export function useGenealogyStore() {
 
   // Mặc định mọi người đều có thể xem và đề xuất ('member'), không cần đăng nhập.
   // Chỉ Admin đăng nhập mới có quyền xác nhận, duyệt đề xuất và sửa trực tiếp.
-  const [role, setRoleState] = useState<UserRole>('member');
+  const [role, setRoleState] = useState<UserRole>(() => {
+    if (!supabase) {
+      try {
+        if (sessionStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === '1') return 'admin';
+      } catch {
+        // ignore
+      }
+    }
+    return 'member';
+  });
 
   const [editTabUnlocked, setEditTabUnlocked] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
@@ -1500,9 +1523,20 @@ export function useGenealogyStore() {
   // Lần thử sai không làm mất phiên đang có. asAdmin = true: chỉ thử Admin.
   const loginWithPassword = useCallback(
     async (password: string, asAdmin?: boolean): Promise<UserRole | null> => {
-      if (!supabase) return null;
       const pw = password.trim();
       if (!pw) return null;
+      if (!supabase) {
+        const ok = await verifyLocalAdminPassword(pw);
+        if (!ok) return null;
+        try {
+          sessionStorage.setItem(LOCAL_ADMIN_SESSION_KEY, '1');
+        } catch {
+          // ignore
+        }
+        setRole('admin');
+        showToast('Đã đăng nhập quyền Quản trị viên (Admin).', 'success');
+        return 'admin';
+      }
       const attempts = loginAttemptsFor(asAdmin);
       const missing = missingLoginEmailVars(asAdmin);
       if (attempts.length === 0) {
@@ -1561,9 +1595,9 @@ export function useGenealogyStore() {
   const checkAdminPassword = useCallback(
     async (password?: string): Promise<boolean> => {
       if (role !== 'admin') return false;
-      if (!supabase) return true;
       const pw = (password ?? '').trim();
       if (!pw) return false;
+      if (!supabase) return verifyLocalAdminPassword(pw);
       const { data: userData } = await supabase.auth.getUser();
       const email = userData.user?.email;
       if (!email) return false;
@@ -1576,6 +1610,11 @@ export function useGenealogyStore() {
 
   const logout = useCallback(async () => {
     if (supabase) await supabase.auth.signOut();
+    try {
+      sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
+    } catch {
+      // ignore
+    }
     setRole('member');
     showToast('Đã đăng xuất quyền Admin. Chế độ xem & đề xuất vẫn mở.', 'info');
   }, [setRole, showToast]);
