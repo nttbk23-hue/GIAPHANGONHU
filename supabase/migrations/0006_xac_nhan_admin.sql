@@ -7,4 +7,4 @@ drop policy if exists "public read member_confirmations" on public.member_confir
 create policy "public read member_confirmations" on public.member_confirmations
   for select to anon using (true);
 
-grant execute on function public.confirm_member(text, text, text) to authenticated;
+grant execute on function public.confirm_member(text, text, text, integer, text, text) to authenticated;
