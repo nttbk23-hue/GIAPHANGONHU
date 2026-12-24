@@ -573,12 +573,12 @@ export function useGenealogyStore() {
           // ở đây chỉ tắt luồng xác nhận, app chính chạy như cũ.
           supabase.from('member_confirmations').select('*').order('created_at', { ascending: true }).limit(10000),
         ]);
-        if (!cancelled && !confirmationsRes.error && confirmationsRes.data) {
-          setConfirmations(confirmationsRes.data.map(normalizeConfirmationRow));
-          // Kích hoạt đầy đủ cần cả cột xac_nhan trên members (kiểm tra trên
-          // hàng thật đã tải; bảng trống thì coi như đã có theo bảng lượt).
+        if (!cancelled && !membersRes.error) {
           const firstRow: any = membersRes.data?.[0];
           setConfirmationAvailable(!firstRow || 'xac_nhan' in firstRow);
+        }
+        if (!cancelled && !confirmationsRes.error && confirmationsRes.data) {
+          setConfirmations(confirmationsRes.data.map(normalizeConfirmationRow));
         }
         if (cancelled) return;
         if (!mediaRes.error && mediaRes.data) {

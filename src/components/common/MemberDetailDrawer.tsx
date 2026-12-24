@@ -141,7 +141,7 @@ export function MemberDetailDrawer({
   const [askName, setAskName] = useState<null | 'confirm' | 'revoke'>(null);
   const [confirmError, setConfirmError] = useState('');
   if (!member) return null;
-  const nameForConfirm = confirmName.trim() || (role === 'admin' ? editorName.trim() : '');
+  const nameForConfirm = confirmName.trim() || (role === 'admin' ? editorName.trim() || 'Admin' : '');
   const runConfirmAction = async (action: 'confirm' | 'revoke') => {
     setConfirmError('');
     if (!nameForConfirm) {
